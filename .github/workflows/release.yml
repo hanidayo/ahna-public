@@ -271,6 +271,19 @@ jobs:
           listing=$(keytool -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/ahna.keystore" -storepass "$AHNA_KEY_PASSWORD" 2>&1) || true
           alias=$(printf '%s\n' "$listing" | sed -n 's/^Alias name: //p' | head -1)
           if [ -z "$alias" ]; then
+            # Windows(PowerShell Export-PfxCertificate)로 만든 키는 Java가 비밀번호를 틀렸다고 잘못 읽을 때가 있습니다.
+            # OpenSSL로 같은 키·같은 비밀번호의 표준 PKCS12로 다시 묶어 씁니다(키는 그대로라 서명도 같음).
+            if openssl pkcs12 -in "$RUNNER_TEMP/ahna.keystore" -passin env:AHNA_KEY_PASSWORD -nodes -out "$RUNNER_TEMP/key.pem" 2>"$RUNNER_TEMP/openssl.log" \
+               && openssl pkcs12 -export -in "$RUNNER_TEMP/key.pem" -name ahna -passout env:AHNA_KEY_PASSWORD -out "$RUNNER_TEMP/ahna-fixed.keystore" 2>>"$RUNNER_TEMP/openssl.log"; then
+              rm -f "$RUNNER_TEMP/key.pem"; mv "$RUNNER_TEMP/ahna-fixed.keystore" "$RUNNER_TEMP/ahna.keystore"
+              echo "::notice::Windows에서 만든 서명 키를 표준 형식으로 바꿔 씁니다."
+              listing=$(keytool -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/ahna.keystore" -storepass "$AHNA_KEY_PASSWORD" 2>&1) || true
+              alias=$(printf '%s\n' "$listing" | sed -n 's/^Alias name: //p' | head -1)
+            else
+              rm -f "$RUNNER_TEMP/key.pem"; grep -iE "mac|password|error" "$RUNNER_TEMP/openssl.log" | head -2 | sed 's/^/::error::openssl: /'
+            fi
+          fi
+          if [ -z "$alias" ]; then
             printf '%s\n' "$listing" | grep -iE "exception|error|password|tampered|invalid" | head -3 | sed 's/^/::error::keytool: /'
             echo "::error::서명 키를 열지 못했습니다. ANDROID_KEY_PASSWORD(키 비밀번호)가 키를 만들 때 넣은 것과 같은지, ANDROID_KEYSTORE_BASE64에 글자 전체를 붙여 넣었는지 확인하세요."; exit 1
           fi
