@@ -108,10 +108,15 @@ public sealed class UpdateService : IDisposable
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
             if (own is not null && own.Platforms is not null && own.Platforms.TryGetValue("windows", out var mine) && Ahna.Remote.Brand.IsVersion(own.Version))
             {
-                var official = await http.GetFromJsonAsync<UpdateManifest>(Ahna.Remote.Brand.ReleaseManifest(own.Version));
-                if (official?.Platforms is null || !official.Platforms.TryGetValue("windows", out var o) || !o.Sha256.Equals(mine.Sha256, StringComparison.OrdinalIgnoreCase) || o.Size != mine.Size)
-                    throw new InvalidDataException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
-                return own;
+                using var check = await http.GetAsync(Ahna.Remote.Brand.ReleaseManifest(own.Version));
+                // 공식 릴리스에 없는 버전(예전 서버가 가진 다른 앱의 업데이트 등)이면 서버 것은 쓰지 않고 GitHub 최신으로
+                if (check.IsSuccessStatusCode)
+                {
+                    var official = await check.Content.ReadFromJsonAsync<UpdateManifest>();
+                    if (official?.Platforms is null || !official.Platforms.TryGetValue("windows", out var o) || !o.Sha256.Equals(mine.Sha256, StringComparison.OrdinalIgnoreCase) || o.Size != mine.Size)
+                        throw new InvalidDataException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
+                    return own;
+                }
             }
         }
         return await http.GetFromJsonAsync<UpdateManifest>(ManifestUri);

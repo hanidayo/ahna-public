@@ -84,11 +84,13 @@ final class AppUpdater: ObservableObject {
         }
         let server = Brand.server
         if !server.isEmpty, let own = try? await get(server + "/_ahna/update/latest.json"), let mine = own.platforms[platformKey], Brand.isVersion(own.version) {
-            guard let official = try await get(Brand.releaseManifest(own.version)), let o = official.platforms[platformKey],
-                  o.sha256.caseInsensitiveCompare(mine.sha256) == .orderedSame, o.size == mine.size else {
-                throw NSError(domain: "아나", code: 3, userInfo: [NSLocalizedDescriptionKey: "서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요."])
+            // 공식 릴리스에 없는 버전(예전 서버가 가진 다른 앱의 업데이트 등)이면 서버 것은 쓰지 않고 GitHub 최신으로
+            if let official = try await get(Brand.releaseManifest(own.version)) {
+                guard let o = official.platforms[platformKey], o.sha256.caseInsensitiveCompare(mine.sha256) == .orderedSame, o.size == mine.size else {
+                    throw NSError(domain: "아나", code: 3, userInfo: [NSLocalizedDescriptionKey: "서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요."])
+                }
+                return own
             }
-            return own
         }
         guard let latest = try await get(Self.manifestURL.absoluteString) else { throw URLError(.badServerResponse) }
         return latest

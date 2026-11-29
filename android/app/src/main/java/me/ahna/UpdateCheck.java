@@ -65,10 +65,13 @@ final class UpdateCheck {
             JSONObject mine = own == null ? null : own.optJSONObject("platforms") == null ? null : own.getJSONObject("platforms").optJSONObject("android");
             if (mine != null && Brand.isVersion(own.optString("version"))) {
                 JSONObject official = get(Brand.releaseManifest(own.getString("version")));
-                JSONObject o = official == null || official.optJSONObject("platforms") == null ? null : official.getJSONObject("platforms").optJSONObject("android");
-                if (o == null || !o.optString("sha256").equalsIgnoreCase(mine.optString("sha256")) || o.optLong("size", -1) != mine.optLong("size", -2))
-                    throw new java.io.IOException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
-                return own;
+                // 공식 릴리스에 없는 버전(예전 서버가 가진 다른 앱의 업데이트 등)이면 서버 것은 쓰지 않고 GitHub 최신으로
+                if (official != null) {
+                    JSONObject o = official.optJSONObject("platforms") == null ? null : official.getJSONObject("platforms").optJSONObject("android");
+                    if (o == null || !o.optString("sha256").equalsIgnoreCase(mine.optString("sha256")) || o.optLong("size", -1) != mine.optLong("size", -2))
+                        throw new java.io.IOException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
+                    return own;
+                }
             }
         }
         return get(MANIFEST);

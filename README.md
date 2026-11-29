@@ -10,7 +10,7 @@ Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보
 - 같은 Wi-Fi에서는 서버를 거치지 않고 기기끼리 바로 보냅니다.
 - 밖에서는 내 서버를 거쳐 어디서나 보냅니다(서버는 파일을 저장하지 않고 지나가게만 합니다).
 - 등록하지 않은 사람과는 **근처 기기(Bluetooth)** 로, 앱이 없는 사람과는 **QR(브라우저)** 로 주고받습니다.
-- 앱 업데이트는 서버를 거치지 않고 이 저장소의 [Releases](https://github.com/hanidayo/ahna-public/releases/latest)에서 각 앱이 직접 받습니다.
+- 새 버전은 각 서버가 이 저장소의 [Releases](https://github.com/hanidayo/ahna-public/releases/latest)에서 자동으로 받아 두고, 연결된 기기에 알려 줍니다.
 
 ## 쓰는 사람: 앱 설치
 
@@ -38,18 +38,22 @@ Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보
 
 서버를 만들면:
 1. **초대 주소** `https://(서버 주소)/i/(초대 코드)` 를 지인에게 보냅니다. 브라우저로 열면 앱 내려받기 링크도 함께 보입니다.
-2. **관리자 페이지** `https://(서버 주소)/admin` 에서 연결된 기기·사용량을 보고, 공지·알림을 보내거나, 기기를 초기화·차단하고, 하루 사용량 한도를 정합니다.
+2. **관리자 페이지** `https://(서버 주소)/admin` 에서 초대 주소를 복사하고, 연결된 기기·사용량을 보고, 공지·알림을 보내거나, 기기를 초기화·차단하고, 하루 사용량 한도와 앱 업데이트 배포를 정합니다.
 3. **내려받기 화면** `https://(서버 주소)/d`
 
 ### 업데이트는 어떻게 오나요?
 
 ```
-GitHub Releases (이 저장소)  ──►  각 사용자의 앱  (6시간마다 확인, 서버를 거치지 않음)
-GHCR 서버 이미지             ──►  각 서버 (watchtower가 매일 새 이미지로 교체 · 선택)
+GitHub Releases (이 저장소) ──► 각 서버 (1시간마다 확인 · 앱 파일을 받아 둠) ──► 그 서버의 기기들 (업데이트 알림 → 서버에서 내려받기)
+GHCR 서버 이미지            ──► 각 Docker 서버 (watchtower가 매일 새 이미지로 교체 · 선택)
 ```
 
-- **앱**: 각 앱이 `releases/latest/download/latest.json` 을 직접 확인합니다. 서버 관리자가 할 일은 없습니다.
-  Windows · Mac은 알아서 설치하고, Android는 APK를 받아 열면 되고, iPhone은 새 IPA를 받아 다시 설치합니다.
+- **앱**: 각 서버가 새 버전을 받아 두고 연결된 기기에 알림을 보냅니다. 기기는 자기 서버에서 파일을 받습니다.
+  - 관리자 페이지 › 앱 업데이트에서 **자동 배포**를 끄면, 관리자가 [지금 배포]를 누를 때까지 기기에 알리지 않습니다.
+  - 앱은 서버 파일이 **GitHub 공식 파일과 같은지(SHA-256)** 확인한 뒤에만 설치합니다. 서버가 파일을 바꿔치기할 수 없습니다.
+  - 서버에 받아 둔 업데이트가 없으면(예전 서버 등) 앱은 GitHub에서 바로 받습니다.
+  - Windows · Mac은 알아서 설치하고, Android는 APK를 받아 열면 되고, iPhone은 새 IPA를 받아 다시 설치합니다.
+  - Cloudflare 무료 서버는 파일을 따로 받아 두지 않고 GitHub 주소를 알려 줍니다(알림·배포 시점 관리는 같음).
 - **서버(Docker)**: `compose.yaml`의 watchtower가 매일 04:30 새 서버 이미지로 바꿉니다. 원하지 않으면 watchtower를 지우고 직접 `docker compose pull && docker compose up -d`.
 - **서버(Cloudflare)**: 저장소를 포크(또는 배포 버튼으로 복사)한 경우, 새 버전을 가져와 다시 배포합니다 — [안내](docs/서버-설치-Cloudflare.md#업데이트).
 
@@ -78,7 +82,7 @@ You **host your own server** and send friends an **invite address**.
 - On the same Wi-Fi, devices talk directly — no server involved.
 - Elsewhere, transfers go through your server (it only relays; files are not stored).
 - Unregistered people nearby are reached over **Bluetooth LE**; people without the app use a **QR code** in the browser.
-- App updates come straight from this repository's [Releases](https://github.com/hanidayo/ahna-public/releases/latest), not through your server.
+- New versions are fetched by each server from this repository's [Releases](https://github.com/hanidayo/ahna-public/releases/latest); the server notifies its devices, which download from it.
 
 **Install the app**: download the file for your device from the table above. On first launch, paste the invite address `https://server/i/CODE` you received.
 
@@ -98,4 +102,4 @@ docker compose up -d # then put an HTTPS reverse proxy in front of 127.0.0.1:458
 ```
 Invite address: `https://<server>/i/<invite code>` · admin page: `https://<server>/admin` · download page: `https://<server>/d`.
 
-**Updates**: apps check `releases/latest/download/latest.json` of this repo every 6 hours. Docker servers are refreshed daily by watchtower (optional). Fork the repo to publish your own builds — CI rewrites the update source to your fork ([docs/직접-배포하기.md](docs/직접-배포하기.md)).
+**Updates**: each server checks this repo's releases hourly, keeps a copy of the app files (Docker) and notifies its devices (admins can turn off auto-publish and publish manually). Apps download from their server but only install files whose SHA-256 matches the official GitHub `latest.json` of the same version; without a server copy they fall back to GitHub. Docker servers are refreshed daily by watchtower (optional). Fork the repo to publish your own builds — CI rewrites the update source to your fork ([docs/직접-배포하기.md](docs/직접-배포하기.md)).
