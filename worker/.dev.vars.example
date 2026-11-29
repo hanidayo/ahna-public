@@ -1,4 +1,7 @@
-# 로컬 시험(wrangler dev)용. 이 파일을 .dev.vars 로 복사해 쓰세요. 실제 서버에는 wrangler secret put 으로 넣습니다.
-AHNA_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-AHNA_INVITE=TEST-INVITE
-AHNA_ADMIN_PASSWORD=admin-pass-1
+# 아나 서버 비밀값. [Deploy to Cloudflare] 버튼이 이 목록을 보고 값을 물어봅니다(아래 값은 자리 표시일 뿐, 그대로 두면 서버가 켜지지 않습니다).
+# AHNA_KEY: 64자리 임의의 16진수. 만들기: https://서버 설치 안내 참고 (openssl rand -hex 32)
+AHNA_KEY=REPLACE_WITH_64_RANDOM_HEX_CHARACTERS
+# AHNA_INVITE: 초대 코드. 6자 이상, 영문·숫자·-·_  → 초대 주소 https://(서버)/i/(초대 코드)
+AHNA_INVITE=CHANGE-ME
+# AHNA_ADMIN_PASSWORD: 관리자 페이지(/admin) 비밀번호, 8자 이상
+AHNA_ADMIN_PASSWORD=CHANGE-ME-TOO

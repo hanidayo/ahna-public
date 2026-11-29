@@ -268,7 +268,8 @@ export class Hub {
     this.adminPassword = (env.AHNA_ADMIN_PASSWORD || "").trim();
     this.tz = (env.AHNA_TZ || "Asia/Seoul").trim();
     try { new Intl.DateTimeFormat("en-CA", { timeZone: this.tz }); } catch { this.tz = "UTC"; }
-    this.problem = this.key.length < 64 || !/^[0-9a-fA-F]+$/.test(this.key) ? "AHNA_KEY 비밀값(64자리 이상 16진수)이 없습니다."
+    this.problem = /REPLACE|CHANGE-ME/.test(this.key + this.invite + this.adminPassword) ? "비밀값 AHNA_KEY · AHNA_INVITE · AHNA_ADMIN_PASSWORD를 자리 표시가 아닌 실제 값으로 바꿔 주세요."
+      : this.key.length < 64 || !/^[0-9a-fA-F]+$/.test(this.key) ? "AHNA_KEY 비밀값(64자리 이상 16진수)이 없습니다."
       : this.invite.length > 0 && (this.invite.length < 6 || !/^[A-Za-z0-9_-]+$/.test(this.invite)) ? "AHNA_INVITE는 6자 이상, 영문·숫자·-·_ 만 쓸 수 있습니다."
       : this.adminPassword.length > 0 && this.adminPassword.length < 8 ? "AHNA_ADMIN_PASSWORD는 8자 이상이어야 합니다." : null;
     this.registry = new Registry(this);
@@ -462,7 +463,7 @@ ${body}<p class="foot">아나(Ahna) 공개판 · 셀프 호스팅</p></main></bo
     if (!r || !r.notices || (action === "notices" && !r.board)) return false;
     try { r.sock.send({ type: "notice", action, text }); return true; } catch { return false; }
   }
-  kick(computer) { const r = this.controls.get(computer); if (r) setTimeout(() => r.sock.close(1008, ""), 300); }
+  kick(computer) { const r = this.controls.get(computer); if (!r) return; this.controls.delete(computer); setTimeout(() => r.sock.close(1008, ""), 300); }
   overLimit(computer) { return this.registry.enforce && this.registry.used(computer) >= this.registry.limitBytes; }
   limitText(own) { return (own ? "이 기기" : "받는 기기") + `가 오늘 서버 사용량 한도(${this.registry.data.LimitGB} GB)를 다 썼습니다. 내일 다시 시도하거나 서버 관리자에게 문의하세요.`; }
   countBytes(computer, bytes) {

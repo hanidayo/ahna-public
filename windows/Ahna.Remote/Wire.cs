@@ -32,8 +32,7 @@ public static class Brand
         server = ""; code = "";
         var text = (input ?? "").Trim();
         if (text.Length == 0) return false;
-        var space = text.IndexOfAny(new[] { ' ', '	', '
-' });
+        var space = text.IndexOfAny(new[] { ' ', '\t', '\n' });
         string tail = "";
         if (space > 0) { tail = text[(space + 1)..].Trim(); text = text[..space]; }
         if (!text.Contains("://")) { code = CleanCode(text); return code.Length >= 6; }
