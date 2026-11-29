@@ -1,0 +1,18 @@
+# 아나(Ahna) 서버 — Cloudflare Workers 무료판
+# 설치 안내: ../docs/서버-설치-Cloudflare.md
+name = "ahna"
+main = "src/index.js"
+compatibility_date = "2025-10-01"
+workers_dev = true
+
+[vars]
+# 하루 사용량이 바뀌는 시각(0시)의 기준 시간대
+AHNA_TZ = "Asia/Seoul"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

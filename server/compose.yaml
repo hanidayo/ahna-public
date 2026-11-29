@@ -1,0 +1,54 @@
+# 아나(Ahna) 서버 — Docker Compose (Synology Container Manager · 리눅스 공용)
+# 설치 안내: docs/서버-설치-NAS.md · docs/서버-설치-리눅스.md
+#
+# - 이미지는 GitHub Actions가 빌드해 GHCR에 올립니다. 서버에서 빌드할 필요가 없습니다.
+# - 앱 파일과 앱 업데이트는 GitHub Releases에 있습니다. 이 서버는 기기 연결·중계만 맡습니다(파일을 저장하지 않음).
+# - 서버 업데이트: 아래 watchtower가 매일 04:30 새 이미지를 확인해 아나 컨테이너만 바꿉니다(원하지 않으면 지우세요).
+services:
+  ahna:
+    image: ghcr.io/hanidayo/ahna-public-server:1
+    container_name: ahna-server
+    restart: unless-stopped
+    ports:
+      # 역방향 프록시(NAS 로그인 포털 · Caddy · Cloudflare Tunnel 등)가 이 포트로 넘겨 줍니다.
+      - "127.0.0.1:45833:8080"
+    env_file: .env
+    environment:
+      AHNA_ORIGIN: ${AHNA_ORIGIN:?Set AHNA_ORIGIN in .env}
+      AHNA_KEY: ${AHNA_KEY:?Generate a random key in .env}
+      AHNA_INVITE: ${AHNA_INVITE:?Set the invite code in .env}
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - ahna-data:/data
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+
+  watchtower:
+    image: containrrr/watchtower:1.7.1
+    container_name: ahna-watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"      # ahna 컨테이너만 갱신
+      WATCHTOWER_CLEANUP: "true"           # 이전 이미지 정리
+      WATCHTOWER_SCHEDULE: "0 30 4 * * *"  # 매일 04:30
+      TZ: ${TZ:-Asia/Seoul}
+    mem_limit: 64m
+
+volumes:
+  ahna-data:

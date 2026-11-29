@@ -1,0 +1,13 @@
+{
+  "name": "ahna-worker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "아나(Ahna) 서버 — Cloudflare Workers 무료판",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

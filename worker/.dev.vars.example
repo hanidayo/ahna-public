@@ -1,0 +1,4 @@
+# 로컬 시험(wrangler dev)용. 이 파일을 .dev.vars 로 복사해 쓰세요. 실제 서버에는 wrangler secret put 으로 넣습니다.
+AHNA_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+AHNA_INVITE=TEST-INVITE
+AHNA_ADMIN_PASSWORD=admin-pass-1

@@ -1,0 +1,10 @@
+아나 Android (공개판)
+
+설치 파일: 이 저장소 GitHub 릴리스의 Ahna-Android.apk
+  https://github.com/hanidayo/ahna-public/releases/latest
+
+처음 실행하면 초대 주소(https://서버/i/초대코드)를 묻습니다. 서버 관리자에게 받은 주소를 붙여 넣으세요.
+새 버전은 앱이 6시간마다 GitHub에서 확인해 알려 줍니다. 받은 APK를 열어 덮어 설치하면 연결과 설정이 유지됩니다.
+
+직접 빌드: python3 build_apk.py --jdk <JDK 17> --sdk <Android SDK> --keystore <서명 키> --alias ahna
+(서명 키 비밀번호는 환경 변수 AHNA_KEY_PASSWORD)
