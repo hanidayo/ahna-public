@@ -267,8 +267,13 @@ jobs:
           set +e
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           # 키 별칭: 보통 ahna. Windows(PowerShell)로 만든 키는 다른 이름일 수 있어 키 파일에서 찾습니다.
-          alias=$(keytool -list -v -keystore "$RUNNER_TEMP/ahna.keystore" -storepass "$AHNA_KEY_PASSWORD" 2>/dev/null | sed -n 's/^Alias name: //p' | head -1)
-          [ -n "$alias" ] || { echo "::error::서명 키를 열지 못했습니다. ANDROID_KEY_PASSWORD(키 비밀번호)와 ANDROID_KEYSTORE_BASE64를 확인하세요."; exit 1; }
+          echo "::notice::서명 키 파일 $(stat -c %s "$RUNNER_TEMP/ahna.keystore") 바이트 · 비밀번호 ${#AHNA_KEY_PASSWORD}자"
+          listing=$(keytool -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/ahna.keystore" -storepass "$AHNA_KEY_PASSWORD" 2>&1) || true
+          alias=$(printf '%s\n' "$listing" | sed -n 's/^Alias name: //p' | head -1)
+          if [ -z "$alias" ]; then
+            printf '%s\n' "$listing" | grep -iE "exception|error|password|tampered|invalid" | head -3 | sed 's/^/::error::keytool: /'
+            echo "::error::서명 키를 열지 못했습니다. ANDROID_KEY_PASSWORD(키 비밀번호)가 키를 만들 때 넣은 것과 같은지, ANDROID_KEYSTORE_BASE64에 글자 전체를 붙여 넣었는지 확인하세요."; exit 1
+          fi
           python3 android/build_apk.py --jdk "$JAVA_HOME" --sdk "$ANDROID_HOME" --keystore "$RUNNER_TEMP/ahna.keystore" --alias "$alias" 2>&1 | tee "$RUNNER_TEMP/android.log"
           st=${PIPESTATUS[0]}
           grep -E "error:|Error:" "$RUNNER_TEMP/android.log" | sort -u | head -30 | sed 's/^/::error::/'
