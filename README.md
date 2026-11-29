@@ -1,45 +1,101 @@
-# 아나 (Ahna)
+# 아나 (Ahna) · 공개판
 
 > 경상도 말로 "아나~" — 옛다, 받아라. 툭 건네듯 주고받는 앱입니다.
 
 **한국어** · [English](#english)
 
 Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보드)를 주고받습니다.
-모두 **내 서버 하나**(Synology NAS 등의 Docker)에 초대 코드로 연결하고,
+**내 서버를 하나 만들고**, 지인에게 **초대 주소**를 보내면 됩니다.
 
-- 등록한 기기끼리는 서버를 거쳐 어디서나,
-- 등록하지 않은 사람과는 **근처 기기(Bluetooth)** 로 확인 숫자를 보고,
-- 앱이 없는 사람과는 **QR(브라우저)** 로 주고받습니다.
+- 같은 Wi-Fi에서는 서버를 거치지 않고 기기끼리 바로 보냅니다.
+- 밖에서는 내 서버를 거쳐 어디서나 보냅니다(서버는 파일을 저장하지 않고 지나가게만 합니다).
+- 등록하지 않은 사람과는 **근처 기기(Bluetooth)** 로, 앱이 없는 사람과는 **QR(브라우저)** 로 주고받습니다.
+- 앱 업데이트는 서버를 거치지 않고 이 저장소의 [Releases](https://github.com/hanidayo/ahna-public/releases/latest)에서 각 앱이 직접 받습니다.
 
-파일은 서버에 저장되지 않고 지나가기만 합니다(공유 메뉴에서 근처 기기로 보낼 때만 잠깐 맡겼다가, 다 받거나 10분 뒤 지웁니다).
+## 쓰는 사람: 앱 설치
 
-## 내 서버로 쓰기
+| 기기 | 파일 | |
+|---|---|---|
+| Windows | [Ahna-Setup.exe](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Setup.exe) | 실행하면 설치. ‘Windows의 PC 보호’가 뜨면 [추가 정보] → [실행] |
+| Mac | [Ahna-Mac.zip](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Mac.zip) | 압축을 풀고 응용 프로그램 폴더로. 처음 열 때 경고 → 시스템 설정 › 개인정보 보호 및 보안 › [그래도 열기] |
+| Android | [Ahna-Android.apk](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Android.apk) | 내려받아 설치 |
+| iPhone · iPad | [Ahna-iOS.ipa](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-iOS.ipa) | 서명 전 IPA · [설치 안내](ios/iPhone-설치안내.md) (Feather · Sideloadly) |
 
-1. 이 저장소를 포크합니다.
-2. 서버(NAS)에 [`server/compose.yaml`](server/compose.yaml)로 컨테이너를 띄웁니다 — [서버 설치 안내](server/서버-설치안내.md).
-3. 포크한 저장소 Settings › Secrets › Actions에 비밀값을 넣습니다.
-   - `AHNA_SERVER` : 서버 주소 (예: `https://example.synology.me`)
-   - `AHNA_PUBLISH_KEY` : 서버 `.env`의 `AHNA_PUBLISH_KEY`와 같은 값
-   - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_PASSWORD` : 안드로이드 서명 키(별칭 `ahna`)
-   - `RELEASES_TOKEN` : 앱 파일을 올릴 공개 배포 저장소(Releases)에 쓰기 권한이 있는 토큰. 저장소 이름은 `release.yml`의 `RELEASES_REPO`
-4. Actions › **release** › Run workflow (`version`: 1.0 처럼, `publish: true`) — 앱 파일은 배포 저장소의 Releases에, 업데이트 정보(latest.json)는 서버에 올라가고, 앱들은 6시간마다 업데이트를 확인합니다.
-5. 내려받기 화면 `https://내서버/d` 주소와 초대 코드를 지인에게 알려 주세요.
-6. 서버 `.env`에 `AHNA_ADMIN_PASSWORD`를 넣으면 관리자 페이지 `https://내서버/admin` 에서 연결된 기기와 사용량을 보고, 기기별로 알림·초기화·차단하거나 하루 사용량 한도를 정할 수 있습니다.
+처음 열면 **초대 주소**를 묻습니다. 서버 관리자에게 받은 `https://서버/i/초대코드` 를 그대로 붙여 넣으세요.
+
+## 서버 만들기
+
+서버는 아래 중 **하나**만 있으면 됩니다. 앱은 어느 쪽인지 상관없이 똑같이 동작합니다.
+
+| 방법 | 이런 분께 | 비용 | 안내 |
+|---|---|---|---|
+| **NAS (Docker)** | Synology 등 NAS가 있는 분 | 무료 | [NAS 설치](docs/서버-설치-NAS.md) |
+| **리눅스 (Docker)** | 집 PC·미니 PC·라즈베리 파이·VPS에 리눅스가 있는 분 | 무료 | [리눅스 설치](docs/서버-설치-리눅스.md) |
+| **Cloudflare Tunnel** | 위 두 가지인데 포트포워딩이 안 되거나 하기 싫은 분 | 무료 | [Tunnel 연결](docs/서버-Cloudflare-Tunnel.md) |
+| **Cloudflare 무료 서버** | 켜 둘 컴퓨터가 없는 분 | 무료 한도 안에서 무료 | [Cloudflare 무료 서버](docs/서버-설치-Cloudflare.md) |
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/hanidayo/ahna-public/tree/main/worker)
+
+서버를 만들면:
+1. **초대 주소** `https://(서버 주소)/i/(초대 코드)` 를 지인에게 보냅니다. 브라우저로 열면 앱 내려받기 링크도 함께 보입니다.
+2. **관리자 페이지** `https://(서버 주소)/admin` 에서 연결된 기기·사용량을 보고, 공지·알림을 보내거나, 기기를 초기화·차단하고, 하루 사용량 한도를 정합니다.
+3. **내려받기 화면** `https://(서버 주소)/d`
+
+### 업데이트는 어떻게 오나요?
+
+```
+GitHub Releases (이 저장소)  ──►  각 사용자의 앱  (6시간마다 확인, 서버를 거치지 않음)
+GHCR 서버 이미지             ──►  각 서버 (watchtower가 매일 새 이미지로 교체 · 선택)
+```
+
+- **앱**: 각 앱이 `releases/latest/download/latest.json` 을 직접 확인합니다. 서버 관리자가 할 일은 없습니다.
+  Windows · Mac은 알아서 설치하고, Android는 APK를 받아 열면 되고, iPhone은 새 IPA를 받아 다시 설치합니다.
+- **서버(Docker)**: `compose.yaml`의 watchtower가 매일 04:30 새 서버 이미지로 바꿉니다. 원하지 않으면 watchtower를 지우고 직접 `docker compose pull && docker compose up -d`.
+- **서버(Cloudflare)**: 저장소를 포크(또는 배포 버튼으로 복사)한 경우, 새 버전을 가져와 다시 배포합니다 — [안내](docs/서버-설치-Cloudflare.md#업데이트).
+
+## 직접 빌드·배포하기 (포크)
+
+이 저장소를 포크하면 앱과 서버 이미지를 **내 저장소의 Releases와 GHCR**로 직접 배포할 수 있습니다.
+CI가 `scripts/set_repo.py`로 업데이트 주소를 내 저장소로 바꾸므로, 내가 배포한 앱은 내 저장소에서 업데이트를 받습니다. → [배포 안내](docs/직접-배포하기.md)
 
 | 폴더 | 내용 |
 |---|---|
-| `server/` | 서버(중계 · 초대 코드 연결 · 앱 업데이트 보관 · 내려받기 화면), Docker 이미지 `ghcr.io/hanidayo/ahna-relay` |
+| `server/` | Docker 서버(.NET) — 기기 연결 · 중계 · 근처 기기 맡기기 · 관리자 페이지. 이미지 `ghcr.io/hanidayo/ahna-public-server` |
+| `worker/` | Cloudflare 무료 서버(Workers + Durable Object) — Docker 서버와 같은 기능·같은 통신 규칙 |
 | `windows/` | Windows 앱 (.NET, 트레이 + 웹 화면, 설치 파일 하나) |
 | `mac/` | Mac 앱 (SwiftUI + .NET 수신 구성요소) |
-| `ios/` | iPhone · iPad 앱 + 공유 확장 (Sideloadly 등으로 설치) |
+| `ios/` | iPhone · iPad 앱 + 공유 확장 |
 | `android/` | Android 앱 |
 
 <a id="english"></a>
 ## English
 
-[한국어](#아나-ahna)
+[한국어](#아나-ahna--공개판)
 
 Ahna ("here, catch!" in the Gyeongsang dialect of Korean) sends files and clipboard text between Windows, Mac, iPhone/iPad and Android.
-Every device joins **your own server** (a Docker container, e.g. on a Synology NAS) with an invite code. Registered devices talk through the server from anywhere; unregistered people nearby are reached over **Bluetooth LE** with a 2-digit confirmation code; people without the app use a **QR code** in the browser. Files pass through the server and are not stored (except a short hand-off of up to 10 minutes when sending to a nearby device from a share sheet).
+You **host your own server** and send friends an **invite address**.
 
-To run your own: fork, start the server with `server/compose.yaml`, set the repository secrets `AHNA_SERVER`, `AHNA_PUBLISH_KEY`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_PASSWORD`, `RELEASES_TOKEN` (write access to your public releases repository, see `RELEASES_REPO` in `release.yml`), then run the **release** workflow with `publish: true`. Apps check `{server}/_ahna/update/latest.json` every 6 hours; the download page is `{server}/d`. Set `AHNA_ADMIN_PASSWORD` in the server `.env` to enable the admin page at `{server}/admin`: see connected devices and their traffic, send a notice, reset or block a device, and set a daily traffic limit.
+- On the same Wi-Fi, devices talk directly — no server involved.
+- Elsewhere, transfers go through your server (it only relays; files are not stored).
+- Unregistered people nearby are reached over **Bluetooth LE**; people without the app use a **QR code** in the browser.
+- App updates come straight from this repository's [Releases](https://github.com/hanidayo/ahna-public/releases/latest), not through your server.
+
+**Install the app**: download the file for your device from the table above. On first launch, paste the invite address `https://server/i/CODE` you received.
+
+**Host a server** — pick one:
+- Docker on a NAS → [docs/서버-설치-NAS.md](docs/서버-설치-NAS.md)
+- Docker on Linux (home PC, mini PC, Raspberry Pi, VPS) → [docs/서버-설치-리눅스.md](docs/서버-설치-리눅스.md)
+- Either of the above without port forwarding, via Cloudflare Tunnel → [docs/서버-Cloudflare-Tunnel.md](docs/서버-Cloudflare-Tunnel.md)
+- No computer to keep on: Cloudflare Workers free tier → [docs/서버-설치-Cloudflare.md](docs/서버-설치-Cloudflare.md) or the **Deploy to Cloudflare** button above
+
+Docker quick start:
+```sh
+mkdir ahna && cd ahna
+curl -fsSLO https://raw.githubusercontent.com/hanidayo/ahna-public/main/server/compose.yaml
+curl -fsSL https://raw.githubusercontent.com/hanidayo/ahna-public/main/server/.env.example -o .env
+nano .env            # AHNA_ORIGIN, AHNA_KEY (openssl rand -hex 32), AHNA_INVITE, AHNA_ADMIN_PASSWORD
+docker compose up -d # then put an HTTPS reverse proxy in front of 127.0.0.1:45833 (WebSocket on)
+```
+Invite address: `https://<server>/i/<invite code>` · admin page: `https://<server>/admin` · download page: `https://<server>/d`.
+
+**Updates**: apps check `releases/latest/download/latest.json` of this repo every 6 hours. Docker servers are refreshed daily by watchtower (optional). Fork the repo to publish your own builds — CI rewrites the update source to your fork ([docs/직접-배포하기.md](docs/직접-배포하기.md)).

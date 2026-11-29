@@ -1,0 +1,14 @@
+# Cloudflare Tunnel로 내보내기 (포트포워딩 없이) — compose.yaml과 함께 씁니다.
+#   docker compose -f compose.yaml -f compose.tunnel.yaml up -d
+# .env 에 TUNNEL_TOKEN=… 을 넣으세요. 안내: docs/서버-Cloudflare-Tunnel.md
+# Cloudflare 대시보드의 Public Hostname 서비스 주소는  http://ahna-server:8080  입니다.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: ahna-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on: [ahna]
+    mem_limit: 128m
