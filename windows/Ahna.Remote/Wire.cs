@@ -17,6 +17,9 @@ public static class Brand
     public const string UpdateRepo = "hanidayo/ahna-public";
     public static string UpdateManifest => "https://github.com/" + UpdateRepo + "/releases/latest/download/latest.json";
     public static string ReleasesPage => "https://github.com/" + UpdateRepo + "/releases/latest";
+    /// 버전별 공식 업데이트 정보. 서버가 받아 둔 파일이 이것과 같은지(SHA-256) 확인합니다.
+    public static string ReleaseManifest(string version) => "https://github.com/" + UpdateRepo + "/releases/download/v" + version + "/latest.json";
+    public static bool IsVersion(string? v) => v is { Length: > 0 and < 20 } && v.Split('.') is { Length: 2 or 3 } parts && parts.All(x => x.Length > 0 && x.All(char.IsAsciiDigit));
     // 지금 연결한 아나 서버 주소(경로 없는 HTTPS). 앱이 저장한 설정에서 채웁니다. 아직 연결 전이면 빈 문자열.
     public static string Server { get; set; } = "";
     // A member token from an Ahna server: ahna.{32 hex computer id}.{64 hex}

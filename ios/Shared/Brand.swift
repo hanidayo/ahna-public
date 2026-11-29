@@ -8,6 +8,9 @@ enum Brand {
     static let updateRepo = "hanidayo/ahna-public"
     static var updateManifest: String { "https://github.com/\(updateRepo)/releases/latest/download/latest.json" }
     static var releasesPage: String { "https://github.com/\(updateRepo)/releases/latest" }
+    /// 버전별 공식 업데이트 정보. 서버가 받아 둔 파일이 이것과 같은지(SHA-256) 확인합니다.
+    static func releaseManifest(_ version: String) -> String { "https://github.com/\(updateRepo)/releases/download/v\(version)/latest.json" }
+    static func isVersion(_ v: String) -> Bool { let p = v.split(separator: ".", omittingEmptySubsequences: false); return (2...3).contains(p.count) && v.count < 20 && p.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } } }
     /// 지금 연결한 아나 서버 주소(경로 없는 HTTPS). 빌드에는 없고, 처음 넣은 초대 주소에서 저장해 둔 값입니다.
     /// 본체 앱과 공유 확장이 같은 값을 쓰도록 공통 설정(ComputerVault)에 둡니다. 아직 연결 전이면 빈 문자열.
     static var server: String { ComputerVault.serverURL() }

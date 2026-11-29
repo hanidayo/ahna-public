@@ -11,6 +11,21 @@ Docker 서버판과 Cloudflare 무료 서버판(BASE=http://127.0.0.1:8787, cd w
 """
 import asyncio, json, os, sys, time, uuid, urllib.parse
 import requests, websockets
+import hashlib, http.server, threading
+
+# 가짜 GitHub 릴리스(서버의 앱 업데이트 받아 두기 시험용). 서버는 AHNA_UPDATE_SOURCE=http://127.0.0.1:8799/releases 로 실행합니다.
+FAKE_APK = os.urandom(300 * 1024)
+FAKE_MANIFEST = json.dumps({"name": "아나", "version": "9.9", "notesUrl": "", "fullInstallRequired": False,
+    "platforms": {"android": {"url": "http://127.0.0.1:8799/releases/download/v9.9/Ahna-Android.apk", "sha256": hashlib.sha256(FAKE_APK).hexdigest(), "size": len(FAKE_APK)}},
+    "downloads": {}}).encode()
+class Releases(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = {"/releases/latest/download/latest.json": FAKE_MANIFEST, "/releases/download/v9.9/latest.json": FAKE_MANIFEST,
+                "/releases/download/v9.9/Ahna-Android.apk": FAKE_APK}.get(self.path)
+        self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body or b""))); self.end_headers()
+        if body: self.wfile.write(body)
+    def log_message(self, *a): pass
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8799), Releases).serve_forever, daemon=True).start()
 
 BASE = os.environ.get("BASE", "http://localhost:8080")
 WS = BASE.replace("http", "ws", 1)
@@ -72,9 +87,17 @@ async def main():
     check(api("/login", {"password": "wrong-password"}).status_code == 403, "틀린 비밀번호 거부")
     check(api("/login", {"password": PASSWORD}).ok, "관리자 로그인")
     state = api("/api/state").json()
+    check(state.get("invite", "").endswith("/i/" + INVITE), "관리자 화면에 초대 주소")
     dev = next((d for d in state["devices"] if d["id"] == cid), None)
     check(dev and dev["online"] and dev["name"] == "테스트 PC" and dev["platform"] == "Windows", "기기 목록에 이름·온라인 표시")
 
+    # 앱 업데이트: 서버가 (가짜) GitHub에서 새 버전을 받아 두고, 자동 배포 → 기기에 "update" 알림
+    r = api("/api/update", {"action": "check"}); check(r.ok and r.json()["published"] == "9.9" and r.json()["auto"], "업데이트 확인 → 자동 배포")
+    n = await notice(ws); check(n["action"] == "update" and "9.9" in n["text"], "기기에 업데이트 알림")
+    m = requests.get(BASE + "/_ahna/update/latest.json").json(); apk = m["platforms"]["android"]
+    check(m["version"] == "9.9" and apk["sha256"] == hashlib.sha256(FAKE_APK).hexdigest(), "서버의 latest.json")
+    check(requests.get(apk["url"]).content == FAKE_APK, "서버가 알려 준 주소에서 앱 파일 받기")
+    check(api("/api/update", {"action": "auto", "auto": False}).ok and api("/api/state").json()["update"]["auto"] is False, "자동 배포 끄기")
     r = api(f"/api/device/{cid}/notice", {"text": "안녕하세요"}); check(r.ok and r.json()["delivered"], "알림 보내기")
     n = await notice(ws); check(n["type"] == "notice" and n["action"] == "message" and "안녕하세요" in n["text"], "앱이 알림 받음")
 

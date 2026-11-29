@@ -19,17 +19,17 @@ final class UpdateCheck {
     static final String MANIFEST = Brand.UPDATE_MANIFEST;   // 공개판: 서버를 거치지 않고 GitHub Releases에서 바로
     private UpdateCheck() {}
 
-    static void run(Activity activity, SharedPreferences prefs, boolean force) {
+    static void run(Activity activity, SharedPreferences prefs, boolean force) { run(activity, prefs, force, false); }
+
+    /** quiet=true: 서버 알림으로 확인할 때. 최신이거나 실패하면 아무것도 띄우지 않습니다. */
+    static void run(Activity activity, SharedPreferences prefs, boolean forceCheck, boolean quiet) {
+        final boolean force = forceCheck && !quiet;
         long now = System.currentTimeMillis();
-        if (!force && now - prefs.getLong("updateChecked", 0) < 6L * 3600 * 1000) return;
+        if (!forceCheck && now - prefs.getLong("updateChecked", 0) < 6L * 3600 * 1000) return;
         new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(MANIFEST).openConnection();
-                c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(20000);
-                if (c.getResponseCode() != 200) return;
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                try (InputStream in = c.getInputStream()) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0 && out.size() < 65536) out.write(b, 0, n); }
-                JSONObject m = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
+                JSONObject m = manifest();
+                if (m == null) return;
                 prefs.edit().putLong("updateChecked", now).apply();
                 JSONObject apk = m.getJSONObject("platforms").optJSONObject("android");
                 String latest = m.getString("version");
@@ -53,6 +53,33 @@ final class UpdateCheck {
                 if (force) activity.runOnUiThread(() -> { if (!activity.isFinishing()) new AlertDialog.Builder(activity).setMessage("업데이트 확인 실패: " + e.getMessage()).setPositiveButton("확인", null).show(); });
             }
         }).start();
+    }
+
+    /** 연결한 서버가 받아 둔 업데이트가 있으면 그것을, 없으면 GitHub의 최신 버전.
+     *  서버의 파일은 같은 버전의 GitHub latest.json과 SHA-256·크기가 같아야만 씁니다(서버가 파일을 바꿀 수 없음). */
+    static JSONObject manifest() throws Exception {
+        String server = Brand.SERVER;
+        if (!server.isEmpty()) {
+            JSONObject own = null;
+            try { own = get(server + "/_ahna/update/latest.json"); } catch (Exception ignored) { }
+            JSONObject mine = own == null ? null : own.optJSONObject("platforms") == null ? null : own.getJSONObject("platforms").optJSONObject("android");
+            if (mine != null && Brand.isVersion(own.optString("version"))) {
+                JSONObject official = get(Brand.releaseManifest(own.getString("version")));
+                JSONObject o = official == null || official.optJSONObject("platforms") == null ? null : official.getJSONObject("platforms").optJSONObject("android");
+                if (o == null || !o.optString("sha256").equalsIgnoreCase(mine.optString("sha256")) || o.optLong("size", -1) != mine.optLong("size", -2))
+                    throw new java.io.IOException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
+                return own;
+            }
+        }
+        return get(MANIFEST);
+    }
+    private static JSONObject get(String address) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+        c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(20000);
+        if (c.getResponseCode() != 200) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream in = c.getInputStream()) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0 && out.size() < 65536) out.write(b, 0, n); }
+        return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
     }
 
     static boolean newer(String a, String b) {

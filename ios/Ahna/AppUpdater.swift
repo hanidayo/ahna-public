@@ -58,11 +58,7 @@ final class AppUpdater: ObservableObject {
            Date().timeIntervalSince(last) < 6 * 3600 { return }
         phase = .checking
         do {
-            var request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-            request.setValue("Ahna-\(platformKey)/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let latest = try JSONDecoder().decode(AhnaUpdateManifest.self, from: data)
+            let latest = try await fetchManifest()
             defaults.set(Date(), forKey: lastCheckKey)
             manifest = latest
             if Self.isNewer(latest.version, than: Self.currentVersion), latest.platforms[platformKey] != nil {
@@ -73,6 +69,29 @@ final class AppUpdater: ObservableObject {
         } catch {
             phase = force ? .failed("업데이트 확인 실패: \(error.localizedDescription)") : .idle
         }
+    }
+
+    /// 연결한 서버가 받아 둔 업데이트가 있으면 그것을, 없으면 GitHub의 최신 버전을 씁니다.
+    /// 서버의 파일은 같은 버전의 GitHub latest.json과 SHA-256·크기가 같아야만 씁니다(서버가 파일을 바꿀 수 없음).
+    private func fetchManifest() async throws -> AhnaUpdateManifest {
+        func get(_ text: String) async throws -> AhnaUpdateManifest? {
+            guard let url = URL(string: text) else { return nil }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            request.setValue("Ahna-\(platformKey)/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try JSONDecoder().decode(AhnaUpdateManifest.self, from: data)
+        }
+        let server = Brand.server
+        if !server.isEmpty, let own = try? await get(server + "/_ahna/update/latest.json"), let mine = own.platforms[platformKey], Brand.isVersion(own.version) {
+            guard let official = try await get(Brand.releaseManifest(own.version)), let o = official.platforms[platformKey],
+                  o.sha256.caseInsensitiveCompare(mine.sha256) == .orderedSame, o.size == mine.size else {
+                throw NSError(domain: "아나", code: 3, userInfo: [NSLocalizedDescriptionKey: "서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요."])
+            }
+            return own
+        }
+        guard let latest = try await get(Self.manifestURL.absoluteString) else { throw URLError(.badServerResponse) }
+        return latest
     }
 
     static func isNewer(_ a: String, than b: String) -> Bool {
@@ -86,7 +105,8 @@ final class AppUpdater: ObservableObject {
     }
 
     #if os(iOS)
-    func openReleasePage() { UIApplication.shared.open(manifest?.notesUrl ?? Self.releasesURL) }
+    /// 새 IPA 받기: 서버가 받아 둔 파일(또는 GitHub)을 엽니다. 받은 파일은 Feather 등으로 설치합니다.
+    func openReleasePage() { UIApplication.shared.open(manifest?.platforms["ios"]?.url ?? manifest?.notesUrl ?? Self.releasesURL) }
     #endif
 
     #if os(macOS)

@@ -8,6 +8,9 @@ final class Brand {
     static final String UPDATE_REPO = "hanidayo/ahna-public";
     static final String UPDATE_MANIFEST = "https://github.com/" + UPDATE_REPO + "/releases/latest/download/latest.json";
     static final String RELEASES_PAGE = "https://github.com/" + UPDATE_REPO + "/releases/latest";
+    /** 버전별 공식 업데이트 정보. 서버가 받아 둔 파일이 이것과 같은지(SHA-256) 확인합니다. */
+    static String releaseManifest(String version) { return "https://github.com/" + UPDATE_REPO + "/releases/download/v" + version + "/latest.json"; }
+    static boolean isVersion(String v) { return v != null && v.matches("[0-9]{1,6}\\.[0-9]{1,6}(\\.[0-9]{1,6})?"); }
     /** 지금 연결한 아나 서버(경로 없는 HTTPS). 앱·공유 화면이 시작할 때 load()로 채웁니다. 연결 전이면 빈 문자열. */
     static volatile String SERVER = "";
     private Brand() {}

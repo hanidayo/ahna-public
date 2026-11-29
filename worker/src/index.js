@@ -281,6 +281,37 @@ export class Hub {
     this.active = 0;
     this.joinAttempts = new Map(); this.pairAttempts = new Map(); this.pairTotal = 0; this.pairWindow = Date.now(); this.adminFails = new Map();
     this.sweeper = setInterval(() => this.sweep(), 30000);
+    // 앱 업데이트: GitHub Releases를 1시간마다 확인합니다(Durable Object 알람). 무료판은 파일을 따로 받아 두지 않고
+    // GitHub 주소를 그대로 알려 주며, 새 버전을 배포하면 연결된 기기에 "update" 알림을 보냅니다.
+    this.updateSource = (env.AHNA_UPDATE_SOURCE || `https://github.com/${UPDATE_REPO}/releases`).replace(/\/+$/, "");
+    let saved = null; try { const row = this.sql.exec("SELECT v FROM kv WHERE k='updates'").toArray()[0]; saved = row ? JSON.parse(row.v) : null; } catch {}
+    this.updates = Object.assign({ auto: !["0", "false", "off", "no"].includes(String(env.AHNA_UPDATE_AUTO ?? "").toLowerCase()), published: null, latest: null, checked: null, error: null, manifest: null, pending: null }, saved || {});
+    if (env.AHNA_UPDATE_CHECK !== "off") ctx.blockConcurrencyWhile(async () => { if (!(await ctx.storage.getAlarm())) await ctx.storage.setAlarm(Date.now() + 20000); });
+  }
+  async alarm() {
+    try { await this.checkUpdates(); } finally { await this.ctx.storage.setAlarm(Date.now() + 3600000); }
+  }
+  saveUpdates() { this.sql.exec("INSERT INTO kv(k,v) VALUES('updates',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", JSON.stringify(this.updates)); }
+  updateSnapshot() { const u = this.updates; return { auto: u.auto, published: u.published, mirrored: u.pending?.version ?? u.published, latest: u.latest, checked: u.checked, error: u.error, files: false }; }
+  async checkUpdates() {
+    const u = this.updates;
+    try {
+      const r = await fetch(this.updateSource + "/latest/download/latest.json", { headers: { "User-Agent": "Ahna-Server" }, redirect: "follow" });
+      if (!r.ok) throw new Error(`업데이트 정보를 받지 못했습니다 (${r.status})`);
+      const m = await r.json();
+      if (!/^[0-9]+\.[0-9]+(\.[0-9]+)?$/.test(m?.version ?? "") || typeof m.platforms !== "object") throw new Error("업데이트 정보 형식이 올바르지 않습니다.");
+      u.latest = m.version; u.checked = new Date().toISOString(); u.error = null;
+      if (newerVersion(m.version, u.published)) u.pending = { version: m.version, manifest: m };
+      this.saveUpdates();
+      if (u.auto && u.pending) this.publishUpdate();
+    } catch (e) { u.checked = new Date().toISOString(); u.error = String(e.message || e).slice(0, 200); this.saveUpdates(); }
+  }
+  publishUpdate() {
+    const u = this.updates;
+    if (!u.pending) return false;
+    u.published = u.pending.version; u.manifest = u.pending.manifest; u.pending = null; this.saveUpdates();
+    for (const id of this.controls.keys()) if (id !== "legacy") this.notice(id, `아나 새 버전 v${u.published}이 나왔습니다. 앱의 옵션에서 업데이트하세요.`, "update");
+    return true;
   }
   day(date) { return new Intl.DateTimeFormat("en-CA", { timeZone: this.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); }
   sweep() {
@@ -320,7 +351,7 @@ export class Hub {
     const extra = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
     if (this.problem) return new Response("아나 서버 설정이 필요합니다: " + this.problem, { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", ...extra } });
     const requestOrigin = request.headers.get("Origin") || "";
-    const navigateOk = request.headers.get("Sec-Fetch-Mode") === "navigate" && (guestPage(method, path + url.search) || (method === "GET" && (path.startsWith("/i/") || ["/_ahna/download", "/download", "/d"].includes(path))));
+    const navigateOk = request.headers.get("Sec-Fetch-Mode") === "navigate" && (guestPage(method, path + url.search) || (method === "GET" && (path.startsWith("/i/") || path.startsWith("/_ahna/update/") || ["/_ahna/download", "/download", "/d"].includes(path))));
     if ((requestOrigin && requestOrigin !== origin) || (request.headers.get("Sec-Fetch-Site") === "cross-site" && !navigateOk)) return empty(403);
     let response;
     try { response = await this.route(request, url, origin); }
@@ -335,6 +366,7 @@ export class Hub {
     const path = url.pathname, method = request.method;
     if (method === "GET" && path.startsWith("/_ahna/progress/")) { const p = this.progress.get(path.slice(16)); return json({ done: p ? p.done : 0 }); }
     if (method === "GET" && path === "/_ahna/version") return json({ name: "ahna-relay", version: VERSION, invite: this.invite.length > 0, edition: "cloudflare" });
+    if (method === "GET" && path === "/_ahna/update/latest.json") return this.updates.manifest ? json(this.updates.manifest) : empty(404);
     if (method === "GET" && path === "/d") return new Response(null, { status: 302, headers: { Location: "/download" } });
     if (method === "GET" && (path === "/download" || path === "/_ahna/download")) return this.downloadPage();
     if (method === "GET" && path.startsWith("/i/")) return this.invitePage(origin, path.slice(3));
@@ -366,11 +398,12 @@ body{margin:0;background:var(--bg);color:var(--t);font-family:system-ui,'Malgun 
 ${body}<p class="foot">아나(Ahna) 공개판 · 셀프 호스팅</p></main></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } });
   }
   downloads() {
+    const own = this.updates.manifest, file = (name) => { const p = Object.values(own?.platforms || {}).find((a) => String(a.url).endsWith("/" + name)); return p?.url || (name === "Ahna-Setup.exe" && own?.downloads?.windows) || releaseFile(name); };
     const row = (title, url, note) => `<a class="row" href="${htmlEncode(url)}"><b>${title}</b><small>${note}</small></a>`;
-    return row("Windows", releaseFile("Ahna-Setup.exe"), "내려받아 실행하면 설치됩니다. ‘Windows의 PC 보호’ 창이 뜨면 [추가 정보] → [실행]을 누르세요.")
-      + row("Mac", releaseFile("Ahna-Mac.zip"), "압축을 풀고 아나를 응용 프로그램 폴더로 옮기세요. 처음 열 때 경고가 뜨면 시스템 설정 › 개인정보 보호 및 보안 맨 아래의 [그래도 열기]를 누르세요.")
-      + row("Android", releaseFile("Ahna-Android.apk"), "APK를 내려받아 설치하세요.")
-      + row("iPhone · iPad", releaseFile("Ahna-iOS.ipa"), "서명 전 IPA 파일 · Feather 등으로 설치")
+    return row("Windows", file("Ahna-Setup.exe"), "내려받아 실행하면 설치됩니다. ‘Windows의 PC 보호’ 창이 뜨면 [추가 정보] → [실행]을 누르세요.")
+      + row("Mac", file("Ahna-Mac.zip"), "압축을 풀고 아나를 응용 프로그램 폴더로 옮기세요. 처음 열 때 경고가 뜨면 시스템 설정 › 개인정보 보호 및 보안 맨 아래의 [그래도 열기]를 누르세요.")
+      + row("Android", file("Ahna-Android.apk"), "APK를 내려받아 설치하세요.")
+      + row("iPhone · iPad", file("Ahna-iOS.ipa"), "서명 전 IPA 파일 · Feather 등으로 설치")
       + row("모든 버전 · 변경 내용", RELEASES_PAGE, "GitHub Releases");
   }
   downloadPage() {
@@ -744,7 +777,19 @@ ${body}<p class="foot">아나(Ahna) 공개판 · 셀프 호스팅</p></main></bo
     if (!path.startsWith("/_ahna/admin/api/")) return null;
     if (!(await this.isAdmin(request))) return empty(401);
     let m;
-    if (method === "GET" && path === "/_ahna/admin/api/state") { const s = this.registry.snapshot((id) => this.controls.has(id)); delete s._today; return json(s); }
+    if (method === "GET" && path === "/_ahna/admin/api/state") {
+      const s = this.registry.snapshot((id) => this.controls.has(id)); delete s._today;
+      s.update = this.updateSnapshot(); s.invite = this.invite ? new URL(request.url).origin + "/i/" + this.invite : null;
+      return json(s);
+    }
+    if (method === "POST" && path === "/_ahna/admin/api/update") {
+      const b = await body(); if (!b) return empty(400);
+      if (b.action === "check") await this.checkUpdates();
+      else if (b.action === "publish") { if (!this.publishUpdate()) return json({ error: "받아 둔 새 버전이 없습니다. [지금 확인]을 먼저 눌러 주세요." }, 409); }
+      else if (b.action === "auto") { this.updates.auto = b.auto === true; this.saveUpdates(); if (this.updates.auto && this.updates.pending) this.publishUpdate(); }
+      else return empty(400);
+      return json(this.updateSnapshot());
+    }
     if (method === "POST" && path === "/_ahna/admin/api/settings") {
       const b = await body(); if (!b) return empty(400);
       this.registry.settings(Number.isFinite(b.limitGB) ? b.limitGB : 0, b.enforce === true); return json({ ok: true });
@@ -783,4 +828,11 @@ ${body}<p class="foot">아나(Ahna) 공개판 · 셀프 호스팅</p></main></bo
   }
 }
 
+function newerVersion(a, b) {
+  if (!b) return true;
+  const p = (s) => (String(s).split(".").map((x) => parseInt(x, 10) || 0).concat([0, 0, 0])).slice(0, 3);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
 function progressKey(request) { const k = request.headers.get("X-Ahna-Upload") || ""; return /^[0-9a-f]{32}$/.test(k) ? k : null; }

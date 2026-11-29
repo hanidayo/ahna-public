@@ -1,8 +1,8 @@
 // 아나 — GitHub Releases 자동 업데이트 (Windows)
 //
-// 1. 시작 30초 뒤, 그리고 6시간마다 릴리스의 latest.json을 확인합니다.
-//    {서버}/_ahna/update/latest.json
-//    (API가 아니라 릴리스 파일 주소라 호출 횟수 제한이 없습니다.)
+// 1. 시작 30초 뒤, 6시간마다, 그리고 서버가 "update" 알림을 보낼 때 확인합니다.
+//    연결한 서버의 {서버}/_ahna/update/latest.json (서버가 GitHub에서 받아 둔 버전) → 없으면 GitHub Releases의 latest.json.
+//    서버의 파일은 같은 버전의 GitHub latest.json과 SHA-256이 같을 때만 씁니다.
 // 2. 새 버전이 있으면 Notify로 알립니다. 사용자가 알림을 누르거나 트레이의 [업데이트 확인]에서
 //    설치하면 ZIP을 받아 SHA-256을 확인하고 %TEMP%에 풉니다.
 // 3. apply-update.ps1(내장 리소스)을 실행하고 앱을 종료합니다. 스크립트가 종료를 기다린 뒤
@@ -64,7 +64,7 @@ public sealed class UpdateService : IDisposable
         try
         {
             LastError = null;
-            var manifest = await http.GetFromJsonAsync<UpdateManifest>(ManifestUri);
+            var manifest = await FetchManifestAsync();
             if (manifest is null || !TryParseVersion(manifest.Version, out var latest) || !manifest.Platforms.ContainsKey("windows"))
                 throw new InvalidDataException("업데이트 정보를 읽을 수 없습니다.");
             if (latest <= Current)
@@ -89,6 +89,32 @@ public sealed class UpdateService : IDisposable
             return null;
         }
         finally { gate.Release(); }
+    }
+
+    /// 연결한 서버가 받아 둔 업데이트가 있으면 그것을, 없으면 GitHub의 최신 버전을 씁니다.
+    /// 서버의 파일은 같은 버전의 GitHub latest.json과 SHA-256·크기가 같아야만 씁니다(서버가 파일을 바꿀 수 없음).
+    async Task<UpdateManifest?> FetchManifestAsync()
+    {
+        var server = Ahna.Remote.Brand.Server.TrimEnd('/');
+        if (server.Length > 0)
+        {
+            UpdateManifest? own = null;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                using var response = await http.GetAsync(server + "/_ahna/update/latest.json", cts.Token);
+                if (response.IsSuccessStatusCode) own = await response.Content.ReadFromJsonAsync<UpdateManifest>(cts.Token);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
+            if (own is not null && own.Platforms is not null && own.Platforms.TryGetValue("windows", out var mine) && Ahna.Remote.Brand.IsVersion(own.Version))
+            {
+                var official = await http.GetFromJsonAsync<UpdateManifest>(Ahna.Remote.Brand.ReleaseManifest(own.Version));
+                if (official?.Platforms is null || !official.Platforms.TryGetValue("windows", out var o) || !o.Sha256.Equals(mine.Sha256, StringComparison.OrdinalIgnoreCase) || o.Size != mine.Size)
+                    throw new InvalidDataException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
+                return own;
+            }
+        }
+        return await http.GetFromJsonAsync<UpdateManifest>(ManifestUri);
     }
 
     public async Task InstallPendingAsync()

@@ -30,6 +30,11 @@ input[type=password],input[type=number],input[type=text]{font:inherit;padding:8p
 <section id="login" class="card" hidden><h1>아나 관리</h1><form id="loginForm"><input id="pw" type="password" autocomplete="current-password" placeholder="관리자 비밀번호" required><button class="primary" style="width:100%">로그인</button></form><div id="loginMsg" class="muted"></div></section>
 <section id="app" hidden>
 <header><h1>아나 관리</h1><span class="sp"></span><button id="refresh">새로고침</button><button id="logout">로그아웃</button></header>
+<div class="card"><h2>초대 주소</h2><p class="muted" style="margin-top:0">지인에게 이 주소를 보내세요. 앱 첫 화면에 붙여 넣으면 이 서버에 연결됩니다. 브라우저로 열면 앱 내려받기 링크도 보입니다.</p>
+<div class="row"><code id="invite" style="font-size:15px;word-break:break-all"></code><button id="copyInvite">복사</button></div></div>
+<div class="card"><h2>앱 업데이트</h2><p class="muted" style="margin-top:0">서버가 1시간마다 GitHub에서 새 버전을 확인해 받아 두고, 배포하면 연결된 기기에 알림을 보냅니다. 앱은 이 서버에서 내려받되 GitHub 공식 파일과 같은지(SHA-256) 확인한 뒤 설치합니다.</p>
+<div id="upd" class="use" style="margin-bottom:10px"></div>
+<div class="row"><label><input id="updAuto" type="checkbox"> 새 버전이 나오면 자동으로 배포</label><button id="updCheck">지금 확인</button><button id="updPublish" class="primary" hidden>지금 배포</button></div></div>
 <div class="card"><h2>전체 사용량</h2>
 <div class="use" id="total" style="font-size:15px;margin-bottom:14px"></div><div id="bars" class="bars"></div></div>
 <div class="card"><h2>공지</h2>
@@ -41,9 +46,9 @@ input[type=password],input[type=number],input[type=text]{font:inherit;padding:8p
 <div class="row"><label>한도 <input id="limit" type="number" min="0" step="0.5" style="width:110px"> GB <span class="muted">(0 = 제한 없음)</span></label>
 <label><input id="enforce" type="checkbox"> 한도를 넘으면 그날은 서버 전송 막기</label><button id="saveSettings" class="primary">저장</button></div></div>
 <div class="card"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">서버에 연결한 기기</h2><span class="sp" style="flex:1"></span><span id="count" class="muted"></span></div>
-<p class="muted" style="margin-top:0">초기화하면 그 기기는 서버에서 끊기고, 앱에서 초대 코드를 다시 입력해야 합니다. 차단하면 초대 코드로도 다시 연결할 수 없습니다. 기기끼리의 등록(짝 맺기)은 각 기기에 저장되어 여기서는 보이지 않습니다.</p>
+<p class="muted" style="margin-top:0">초기화하면 그 기기는 서버에서 끊기고, 앱에서 초대 주소를 다시 넣어야 합니다. 차단하면 초대 주소로도 다시 연결할 수 없습니다. 기기끼리의 등록(짝 맺기)은 각 기기에 저장되어 여기서는 보이지 않습니다.</p>
 <div id="list"></div></div>
-<div class="card"><h2>전체 초기화</h2><p class="muted">연결된 모든 기기를 서버에서 끊습니다. 모두 초대 코드를 다시 입력해야 합니다. 초대 코드 자체를 바꾸려면 .env의 AHNA_INVITE 를 바꾸고 컨테이너를 다시 시작하세요.</p>
+<div class="card"><h2>전체 초기화</h2><p class="muted">연결된 모든 기기를 서버에서 끊습니다. 모두 초대 주소를 다시 넣어야 합니다. 초대 코드 자체를 바꾸려면 서버 설정의 AHNA_INVITE 를 바꾸고 서버를 다시 시작하세요(Docker: .env · Cloudflare: 비밀값).</p>
 <button id="resetAll" class="danger">모든 기기 초기화</button></div>
 <div id="msg" class="muted"></div>
 </section></main>
@@ -63,6 +68,10 @@ function render(){
   const peak=Math.max(1,...state.days.map(d=>d.bytes));
   $('#bars').innerHTML=state.days.map(d=>`<div class="bar" title="${d.day} · ${size(d.bytes)}"><span>${d.bytes?size(d.bytes):''}</span><i style="height:${Math.round(d.bytes/peak*80)}%"></i><span>${Number(d.day.slice(8))}일</span></div>`).join('');
   $('#notices').innerHTML=state.notices.map(n=>`<div class="note"><div><p>${esc(n.text)}</p><span class="muted">${new Date(n.created).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})} · 읽음 ${n.reads}대</span></div><div><button class="danger" data-del="${n.id}">지우기</button></div></div>`).join('');
+  $('#invite').textContent=state.invite||'초대 코드가 설정되지 않았습니다 (AHNA_INVITE)';
+  const u=state.update||{},waiting=u.mirrored&&u.mirrored!==u.published;
+  $('#upd').innerHTML=`<span>배포한 버전 <b>${u.published?'v'+esc(u.published):'없음'}</b></span><span>GitHub 최신 <b>${u.latest?'v'+esc(u.latest):'-'}</b></span>${waiting?`<span>받아 둔 버전 <b>v${esc(u.mirrored)}</b> · 배포 대기</span>`:''}<span class="muted">${u.checked?'확인 '+ago(u.checked):'아직 확인 전'}${u.error?' · '+esc(u.error):''}</span>`;
+  $('#updAuto').checked=!!u.auto;$('#updPublish').hidden=!waiting;
   $('#limit').value=state.limitGB;$('#enforce').checked=state.enforce;
   const limit=state.limitGB*1073741824;
   $('#count').textContent=state.devices.length+'대 · 온라인 '+state.devices.filter(d=>d.online).length+'대';
@@ -78,8 +87,8 @@ $('#list').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const id=b.parentElement.dataset.id,a=b.dataset.a;const d=state.devices.find(x=>x.id===id);const n=d.name||'이 기기';
   let body={};
   if(a==='notice'){const t=prompt(n+'에 보낼 알림 내용 (200자까지)');if(!t||!t.trim())return;body={text:t.trim().slice(0,200)}}
-  if(a==='reset'&&!confirm(n+'을(를) 초기화할까요?\n서버에서 끊기고, 앱에서 초대 코드를 다시 입력해야 합니다.'))return;
-  if(a==='block'&&!confirm(n+'을(를) 차단할까요?\n서버에서 끊기고 초대 코드로도 다시 연결할 수 없습니다.'))return;
+  if(a==='reset'&&!confirm(n+'을(를) 초기화할까요?\n서버에서 끊기고, 앱에서 초대 주소를 다시 넣어야 합니다.'))return;
+  if(a==='block'&&!confirm(n+'을(를) 차단할까요?\n서버에서 끊기고 초대 주소로도 다시 연결할 수 없습니다.'))return;
   b.disabled=true;
   try{const r=await api('/api/device/'+id+'/'+a,body);say(a==='notice'?(r.delivered?'알림을 보냈습니다.':'기기가 알림을 받을 수 없습니다(오프라인이거나 예전 버전).'):'완료했습니다.',a==='notice'&&!r.delivered);await load()}catch(err){say(err.message,true);b.disabled=false}
 });
@@ -87,6 +96,11 @@ $('#sendNotice').onclick=async()=>{const text=$('#noticeText').value.trim();if(!
 $('#notices').addEventListener('click',async e=>{const b=e.target.closest('button[data-del]');if(!b||!confirm('이 공지를 지울까요? 모든 기기에서 사라집니다.'))return;try{await api('/api/notices/'+b.dataset.del+'/delete',{});await load()}catch(err){say(err.message,true)}});
 $('#saveSettings').onclick=async()=>{try{await api('/api/settings',{limitGB:Number($('#limit').value)||0,enforce:$('#enforce').checked});say('저장했습니다.');await load()}catch(e){say(e.message,true)}};
 $('#resetAll').onclick=async()=>{if(prompt('모든 기기를 초기화하려면 "초기화"라고 입력하세요.')!=='초기화')return;try{await api('/api/reset-all',{});say('모든 기기를 초기화했습니다.');await load()}catch(e){say(e.message,true)}};
+$('#copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(state.invite||'');say('초대 주소를 복사했습니다.')}catch{say('복사하지 못했습니다. 주소를 직접 선택해 복사하세요.',true)}};
+const upd=async(body,done)=>{try{await api('/api/update',body);say(done);await load()}catch(e){say(e.message,true)}};
+$('#updCheck').onclick=()=>{$('#updCheck').disabled=true;upd({action:'check'},'확인했습니다.').finally(()=>$('#updCheck').disabled=false)};
+$('#updPublish').onclick=()=>{if(confirm('받아 둔 새 버전을 모든 기기에 배포할까요?\n연결된 기기에 업데이트 알림이 갑니다.'))upd({action:'publish'},'배포했습니다. 연결된 기기에 알림을 보냈습니다.')};
+$('#updAuto').onchange=()=>upd({action:'auto',auto:$('#updAuto').checked},'저장했습니다.');
 $('#refresh').onclick=load;
 $('#logout').onclick=async()=>{try{await api('/logout',{})}catch{}show(false)};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginMsg').textContent='';try{await api('/login',{password:$('#pw').value});$('#pw').value='';await load()}catch(err){$('#loginMsg').textContent=err.message;$('#loginMsg').className='err'}};

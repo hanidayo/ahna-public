@@ -1682,6 +1682,8 @@ public class MainActivity extends Activity {
     /** 서버 관리자 알림. 초기화·차단이면 연결 키를 지우고 초대 코드 입력 창을 띄웁니다. */
     void serverNotice(String action, String text) {
         if ("notices".equals(action)) { refreshNotices(); return; }
+        // 서버가 새 버전을 배포함: 바로 확인합니다(새 버전이면 내려받기 안내).
+        if ("update".equals(action)) { UpdateCheck.run(this, prefs, true, true); return; }
         boolean rejoin = "rejoin".equals(action) || "blocked".equals(action);
         if (rejoin) {
             if (relay != null) { relay.close(); relay = null; }

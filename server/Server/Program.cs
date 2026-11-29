@@ -76,7 +76,7 @@ app.Use(async(c,next)=>
     if(!string.Equals(c.Request.Host.Value,publicUri.Authority,StringComparison.OrdinalIgnoreCase)){c.Response.StatusCode=400;return;}
     var origin=c.Request.Headers.Origin.ToString();
     // A guest link (/s/...) may be opened from another site (a shared link or a messenger); only that page view is let through.
-    if((origin.Length>0 && origin!=publicOrigin) || c.Request.Headers["Sec-Fetch-Site"]=="cross-site" && !((Wire.GuestPage(c.Request.Method,c.Request.Path.Value??"") || c.Request.Method=="GET" && (c.Request.Path.StartsWithSegments("/i") || c.Request.Path=="/_ahna/download" || c.Request.Path=="/download" || c.Request.Path=="/d")) && c.Request.Headers["Sec-Fetch-Mode"]=="navigate")){c.Response.StatusCode=403;return;}
+    if((origin.Length>0 && origin!=publicOrigin) || c.Request.Headers["Sec-Fetch-Site"]=="cross-site" && !((Wire.GuestPage(c.Request.Method,c.Request.Path.Value??"") || c.Request.Method=="GET" && (c.Request.Path.StartsWithSegments("/i") || c.Request.Path.StartsWithSegments("/_ahna/update") || c.Request.Path=="/_ahna/download" || c.Request.Path=="/download" || c.Request.Path=="/d")) && c.Request.Headers["Sec-Fetch-Mode"]=="navigate")){c.Response.StatusCode=403;return;}
     try{await next(c);}catch(OperationCanceledException){if(!c.Response.HasStarted)c.Response.StatusCode=504;else c.Abort();}
     catch{if(!c.Response.HasStarted){c.Response.StatusCode=502;await c.Response.WriteAsync("아나 연결이 끊겼습니다. 상대 기기의 아나와 인터넷 연결을 확인하세요.");}else c.Abort();}
 });
@@ -88,9 +88,14 @@ void Progressed(string? key,long done){if(key is not null&&(uploadProgress.Count
 _=Task.Run(async()=>{while(true){await Task.Delay(TimeSpan.FromMinutes(1));foreach(var item in uploadProgress)if(DateTimeOffset.UtcNow-item.Value.Touched>TimeSpan.FromMinutes(10))uploadProgress.TryRemove(item.Key,out _);}});
 app.MapGet("/_ahna/progress/{key}",(string key,HttpContext c)=>{c.Response.Headers.CacheControl="no-store";return Results.Json(new{done=uploadProgress.TryGetValue(key,out var p)?p.Done:0L});});
 app.MapGet("/_ahna/version",()=>Results.Json(new{name="ahna-relay",version=relayVersion,invite=invite.Length>0}));
-// 공개판: 앱 파일과 업데이트(latest.json)는 GitHub Releases에 있고, 앱은 서버를 거치지 않고 거기서 바로 받습니다.
-// 이 서버는 내려받기 화면(/download, /d)과 초대 화면(/i/{코드})만 보여 줍니다.
-string ReleaseFile(string name)=>"https://github.com/"+Brand.UpdateRepo+"/releases/latest/download/"+name;
+// 앱 업데이트: 서버가 GitHub Releases에서 새 버전을 받아 두고(Updates.cs) 연결된 기기에 알립니다.
+// 앱은 {서버}/_ahna/update/latest.json 을 보고 이 서버에서 파일을 받습니다(GitHub의 같은 버전과 SHA-256 확인).
+var updates=new UpdateMirror(dataRoot,publicOrigin);
+updates.Published=version=>{foreach(var id in controls.Keys.Where(k=>k!="legacy").ToArray())_=Notice(id,$"아나 새 버전 v{version}이 나왔습니다. 앱의 옵션에서 업데이트하세요.","update");};
+app.MapGet("/_ahna/update/latest.json",()=>updates.LatestJson() is { } path?Results.File(path,"application/json; charset=utf-8"):Results.NotFound());
+app.MapGet("/_ahna/update/{version}/{name}",(string version,string name)=>updates.FilePath(version,name) is { } path?Results.File(path,"application/octet-stream",name,enableRangeProcessing:true):Results.NotFound());
+// 내려받기 화면의 링크: 이 서버가 배포한 버전이 있으면 이 서버의 파일, 없으면 GitHub
+string ReleaseFile(string name)=>updates.Link(name)??"https://github.com/"+Brand.UpdateRepo+"/releases/latest/download/"+name;
 const string PageStyle="""
 <style>:root{--bg:#eef1f5;--s:#fff;--t:#1b1b1b;--m:#5c5c5c;--a:#005fb8;--b:#e3e6ea}@media(prefers-color-scheme:dark){:root{--bg:#1c1c1c;--s:#272727;--t:#f0f0f0;--m:#c5c5c5;--a:#4cc2ff;--b:#3a3a3a}}
 body{margin:0;background:var(--bg);color:var(--t);font-family:system-ui,'Malgun Gothic',sans-serif}main{max-width:460px;margin:0 auto;padding:40px 16px}
@@ -528,7 +533,32 @@ app.MapPost("/_ahna/admin/login",async (HttpContext c)=>
     await c.Response.WriteAsJsonAsync(new{ok=true});
 });
 app.MapPost("/_ahna/admin/logout",(HttpContext c)=>{c.Response.Cookies.Delete("ahna-admin",new CookieOptions{Path="/_ahna/admin"});return Results.Ok();});
-app.MapGet("/_ahna/admin/api/state",(HttpContext c)=>IsAdmin(c)?Results.Json(registry.Snapshot(id=>controls.ContainsKey(id))):Results.Unauthorized());
+app.MapGet("/_ahna/admin/api/state",(HttpContext c)=>
+{
+    if(!IsAdmin(c))return Results.Unauthorized();
+    var state=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(registry.Snapshot(id=>controls.ContainsKey(id))))!.AsObject();
+    state["update"]=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(updates.Snapshot()));
+    state["invite"]=invite.Length>0?publicOrigin+"/i/"+invite:null;
+    return Results.Json(state);
+});
+// 앱 업데이트 관리: {"action":"check"} 지금 확인 · {"action":"publish"} 받아 둔 버전 배포 · {"action":"auto","auto":true|false}
+app.MapPost("/_ahna/admin/api/update",async (HttpContext c)=>
+{
+    if(!IsAdmin(c)){c.Response.StatusCode=401;return;}
+    JsonDocument doc;try{doc=await JsonDocument.ParseAsync(c.Request.Body,cancellationToken:c.RequestAborted);}catch(JsonException){c.Response.StatusCode=400;return;}
+    using(doc)
+    {
+        var action=doc.RootElement.TryGetProperty("action",out var a)?a.GetString():null;
+        switch(action)
+        {
+            case "check": await updates.Check(); break;
+            case "publish": if(!updates.Publish()){c.Response.StatusCode=409;await c.Response.WriteAsJsonAsync(new{error="받아 둔 새 버전이 없습니다. [지금 확인]을 먼저 눌러 주세요."});return;} break;
+            case "auto": updates.SetAuto(doc.RootElement.TryGetProperty("auto",out var on)&&on.ValueKind==JsonValueKind.True); break;
+            default: c.Response.StatusCode=400; return;
+        }
+    }
+    await c.Response.WriteAsJsonAsync(updates.Snapshot());
+});
 app.MapPost("/_ahna/admin/api/settings",async (HttpContext c)=>
 {
     if(!IsAdmin(c)){c.Response.StatusCode=401;return;}

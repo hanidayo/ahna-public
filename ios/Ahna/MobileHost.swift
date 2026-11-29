@@ -750,6 +750,8 @@ private final class MobileHTTPRequest {
     @Published var noticeText: String?
     func serverNotice(_ action: String, _ text: String) {
         if action == "notices" { Task { await refreshNotices() }; return }
+        // 서버가 새 버전을 배포함: 바로 확인합니다(옵션 탭에 새 버전 표시).
+        if action == "update" { Task { await AppUpdater.shared.check(force: true) } }
         noticeText = text
         if action == "rejoin" || action == "blocked" {
             relay?.stop(); relay = nil

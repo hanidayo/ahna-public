@@ -277,6 +277,9 @@ struct MacReceiverDevice: Identifiable, Equatable {
         case "announcements":
             // 읽지 않은 새 공지: 창을 열고 공지 팝업을 띄웁니다(목록은 이어서 오는 status에 있음).
             BackgroundSession.shared.showMain(); showNotices = true
+        case "notice" where (object["action"] as? String) == "update":
+            // 서버가 새 버전을 배포함: 바로 확인합니다(새 버전이면 업데이트 표시).
+            Task { @MainActor in await AppUpdater.shared.check(force: true) }
         case "notice":
             // 서버 관리자 알림(사용량 한도·메시지·초기화·차단)
             let text = object["text"] as? String ?? "서버 알림", informational = (object["action"] as? String) == "message"

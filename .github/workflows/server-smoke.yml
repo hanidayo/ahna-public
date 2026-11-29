@@ -21,6 +21,8 @@ jobs:
       AHNA_DATA: /tmp/ahna-data
       ASPNETCORE_URLS: http://localhost:8080
       BASE: http://localhost:8080
+      AHNA_UPDATE_SOURCE: http://127.0.0.1:8799/releases
+      AHNA_UPDATE_CHECK: "off"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

@@ -346,6 +346,8 @@ internal sealed class TrayContext : ApplicationContext
 		// 서버 관리자 알림: 사용량 한도, 관리자 메시지, 초기화(초대 코드 다시 입력), 차단
 		server.ServerNotice += (string action, string text) =>
 		{
+			// 서버가 새 버전을 배포했다는 알림: 바로 확인합니다(새 버전이면 업데이트 알림이 뜸).
+			if (action == "update" && trayContext.updater is { } service) { _ = service.CheckAsync(userInitiated: false); return; }
 			trayContext.dispatcher.BeginInvoke(() =>
 			{
 				trayContext.ShowTip("아나 · 서버 알림", text, (action == "blocked" || action == "limit") ? ToolTipIcon.Warning : ToolTipIcon.Info);

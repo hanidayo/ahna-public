@@ -36,7 +36,7 @@ extension View {
 struct HomeView: View {
     @StateObject private var client = AhnaClient(receive: true)
     @StateObject private var host = MobileHostModel()
-    @StateObject private var updater = AppUpdater()
+    @StateObject private var updater = AppUpdater.shared
     @StateObject private var nearby = NearbyCenter()
     @Environment(\.scenePhase) private var phase
     @State private var tab = 0
