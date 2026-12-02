@@ -70,6 +70,8 @@ public sealed class TransferServer : IAsyncDisposable
     // This receiver's identity (X-Ahna-Computer). Our own outbound client sends it when pairing
     // with other hosts, so they can show this computer once even if it also added them.
     public string ComputerId => computerId;
+    /// 기기 종류 이름(서버 관리자 페이지 · 웹 화면): Windows · Mac · Linux
+    public static string PlatformName => OperatingSystem.IsMacOS() ? "Mac" : OperatingSystem.IsLinux() ? "Linux" : "Windows";
     public string LocalUrl => $"http://127.0.0.1:{Port}/";
     public string OwnerUrl => LocalUrl + "#owner=" + OwnerSecret;
     public string[] Addresses => string.IsNullOrWhiteSpace(Settings.RemoteUrl) ? [] : [Settings.RemoteUrl];
@@ -119,7 +121,7 @@ public sealed class TransferServer : IAsyncDisposable
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         HttpResponseMessage response;
-        try { response = await http.PostAsync(server.TrimEnd('/') + "/_ahna/join", new StringContent(JsonSerializer.Serialize(new { invite, computer = computerId, name = GuestOwnerName, platform = OperatingSystem.IsMacOS() ? "Mac" : "Windows" }), Encoding.UTF8, "application/json"), ct); }
+        try { response = await http.PostAsync(server.TrimEnd('/') + "/_ahna/join", new StringContent(JsonSerializer.Serialize(new { invite, computer = computerId, name = GuestOwnerName, platform = PlatformName }), Encoding.UTF8, "application/json"), ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { throw new ArgumentException("서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요."); }
         using (response)
         {
@@ -340,7 +342,7 @@ public sealed class TransferServer : IAsyncDisposable
             var clipboard = ClipboardInbox(d.Owner ? "windows" : d.Id).Select(x => new { x.Id, x.Sender, x.Bytes, x.Created });
             // 같은 네트워크 직접 전송: 앱(native) 세션이 direct=1로 물으면 연결용 키·포트·주소를 알려 줍니다.
             var directOffer = d.Native && !d.Owner && c.Request.Query["direct"].ToString() == "1" && c.Request.Cookies.TryGetValue("ahna", out var sessionToken) ? direct?.Offer(sessionToken ?? "") : null;
-            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, platform = OperatingSystem.IsMacOS()?"Mac":"Windows", owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, history = recent, maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
+            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, platform = PlatformName, owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, history = recent, maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
         });
         app.MapPost("/api/logout", (HttpContext c) => { if (c.Request.Cookies.TryGetValue("ahna", out var t)) sessions.TryRemove(t, out _);SaveNativeSessions(); c.Response.Cookies.Delete("ahna"); return Results.Ok(); });
         app.MapPost("/api/upload", (Delegate)Upload);
@@ -648,7 +650,7 @@ public sealed class TransferServer : IAsyncDisposable
         await app.StartAsync();
         try { direct = new DirectHost(new Uri(LocalUrl)); direct.Start(); } catch (Exception) { direct = null; }
         bridge=new(new Uri(LocalUrl),Path.Combine(data,"remote-parts"),()=>Settings.RemoteEnabled?new(Settings.RemoteUrl,RemoteKey.Unprotect(Settings.RemoteKeyProtected)):null,computerId:computerId,pairingPin:()=>Pin);
-        bridge.DeviceName=()=>GuestOwnerName; bridge.Platform=OperatingSystem.IsMacOS()?"Mac":"Windows";
+        bridge.DeviceName=()=>GuestOwnerName; bridge.Platform=PlatformName;
         bridge.Connected+=()=>{_=RefreshAnnouncements();};
         bridge.Notice+=(action,text)=>
         {

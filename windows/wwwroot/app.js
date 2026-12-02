@@ -491,7 +491,7 @@ async function copyText(text) {
 function renderClipboard(s) {
   $('clipboardPanel').hidden = !Array.isArray(s.clipboard);
   if (!Array.isArray(s.clipboard)) return;
-  $('nativeClipboard').hidden = !s.owner;
+  $('nativeClipboard').hidden = !s.owner || s.platform === 'Linux';
   $('qrClipboard').hidden = !s.owner;
   updateClipboardButton();
   $('clipboardInbox').replaceChildren();
@@ -597,6 +597,8 @@ function fillOptions(o) {
   setSwitch('optStartup', o.startup); setSwitch('optExplorer', o.explorerMenu);
   setSwitch('optNotify', o.notifications); setSwitch('optSaved', o.recipientSavedNotifications);
   $('optStartup').disabled = $('optExplorer').disabled = !o.integrationsAvailable;
+  // 리눅스(SteamOS 등): 로그인 시 자동 시작만 있고 탐색기 메뉴는 없습니다.
+  if (state?.platform === 'Linux') { $('optStartupLabel').textContent = '로그인 시 자동 시작'; $('optExplorer').closest('.switchRow').hidden = true; }
   $('optUpdateCheck').disabled = !o.updates;
 }
 async function openOptions() {
