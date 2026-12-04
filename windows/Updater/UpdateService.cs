@@ -224,11 +224,9 @@ rm -rf "$dst.old"
 if mv "$dst" "$dst.old" && mv "$src" "$dst"; then rm -rf "$dst.old"; else [ -d "$dst" ] || mv "$dst.old" "$dst"; fi
 rm -rf "$dst.update"
 nohup "$dst/ahna" --background >/dev/null 2>&1 &
-""".Replace("
-", "
-"));
+""".Replace("\r\n", "\n"));
             var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = parent };
-            foreach (var a in new[] { "-c", "nohup sh "$0" "$@" >/dev/null 2>&1 &", script, Environment.ProcessId.ToString(), app, install }) psi.ArgumentList.Add(a);
+            foreach (var a in new[] { "-c", "nohup sh \"$0\" \"$@\" >/dev/null 2>&1 &", script, Environment.ProcessId.ToString(), app, install }) psi.ArgumentList.Add(a);
             Process.Start(psi)?.WaitForExit(5000);
             RequestExit();
         }
