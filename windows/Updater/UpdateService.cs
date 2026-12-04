@@ -1,4 +1,7 @@
-// 아나 — GitHub Releases 자동 업데이트 (Windows)
+// 아나 — GitHub Releases 자동 업데이트 (Windows · 리눅스)
+//
+// 리눅스: Ahna-Linux-x64.tar.gz를 받아 SHA-256을 확인하고 설치 폴더 옆에 푼 뒤, 작은 셸 스크립트가 아나가 꺼지길 기다렸다가
+//         폴더를 바꾸고 다시 켭니다(~/.local/share/AhnaOpen/app). 설정은 ~/.local/share/AhnaOpen에 그대로 남습니다.
 //
 // 1. 시작 30초 뒤, 6시간마다, 그리고 서버가 "update" 알림을 보낼 때 확인합니다.
 //    연결한 서버의 {서버}/_ahna/update/latest.json (서버가 GitHub에서 받아 둔 버전) → 없으면 GitHub Releases의 latest.json.
@@ -10,6 +13,7 @@
 //    설정·연결·기록은 %LOCALAPPDATA%\AhnaOpen에 있어 그대로 유지됩니다.
 
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Reflection;
@@ -33,6 +37,8 @@ public sealed class UpdateService : IDisposable
 {
     // 공개판: 업데이트는 서버를 거치지 않고 GitHub Releases(latest.json)에서 바로 받습니다.
     public static readonly string ReleasesPage = Ahna.Remote.Brand.ReleasesPage;
+    /// latest.json의 platforms 이름
+    public static string PlatformKey => OperatingSystem.IsLinux() ? "linux" : "windows";
     static readonly Uri ManifestUri = new(Ahna.Remote.Brand.UpdateManifest);
     static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
@@ -54,7 +60,7 @@ public sealed class UpdateService : IDisposable
     public static string CurrentText => $"{Current.Major}.{Current.Minor}.{Current.Build}";
     public static Version Current { get; } = ReadCurrentVersion();
 
-    public UpdateService() => http.DefaultRequestHeaders.UserAgent.ParseAdd($"Ahna-Windows/{CurrentText}");
+    public UpdateService() => http.DefaultRequestHeaders.UserAgent.ParseAdd($"Ahna-{(OperatingSystem.IsLinux() ? "Linux" : "Windows")}/{CurrentText}");
 
     public void Start() => timer = new System.Threading.Timer(async _ => await CheckAsync(false), null, TimeSpan.FromSeconds(30), Interval);
 
@@ -65,7 +71,7 @@ public sealed class UpdateService : IDisposable
         {
             LastError = null;
             var manifest = await FetchManifestAsync();
-            if (manifest is null || !TryParseVersion(manifest.Version, out var latest) || !manifest.Platforms.ContainsKey("windows"))
+            if (manifest is null || !TryParseVersion(manifest.Version, out var latest) || !manifest.Platforms.ContainsKey(PlatformKey))
                 throw new InvalidDataException("업데이트 정보를 읽을 수 없습니다.");
             if (latest <= Current)
             {
@@ -106,14 +112,14 @@ public sealed class UpdateService : IDisposable
                 if (response.IsSuccessStatusCode) own = await response.Content.ReadFromJsonAsync<UpdateManifest>(cts.Token);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException) { }
-            if (own is not null && own.Platforms is not null && own.Platforms.TryGetValue("windows", out var mine) && Ahna.Remote.Brand.IsVersion(own.Version))
+            if (own is not null && own.Platforms is not null && own.Platforms.TryGetValue(PlatformKey, out var mine) && Ahna.Remote.Brand.IsVersion(own.Version))
             {
                 using var check = await http.GetAsync(Ahna.Remote.Brand.ReleaseManifest(own.Version));
                 // 공식 릴리스에 없는 버전(예전 서버가 가진 다른 앱의 업데이트 등)이면 서버 것은 쓰지 않고 GitHub 최신으로
                 if (check.IsSuccessStatusCode)
                 {
                     var official = await check.Content.ReadFromJsonAsync<UpdateManifest>();
-                    if (official?.Platforms is null || !official.Platforms.TryGetValue("windows", out var o) || !o.Sha256.Equals(mine.Sha256, StringComparison.OrdinalIgnoreCase) || o.Size != mine.Size)
+                    if (official?.Platforms is null || !official.Platforms.TryGetValue(PlatformKey, out var o) || !o.Sha256.Equals(mine.Sha256, StringComparison.OrdinalIgnoreCase) || o.Size != mine.Size)
                         throw new InvalidDataException("서버의 업데이트 파일이 공식 릴리스와 다릅니다. 서버 관리자에게 알려 주세요.");
                     return own;
                 }
@@ -128,7 +134,8 @@ public sealed class UpdateService : IDisposable
         if (manifest is null || manifest.FullInstallRequired) return;
         if (IsBusy()) { Notify?.Invoke("아나 업데이트", "전송이 끝난 뒤 다시 눌러 주세요.", true); return; }
         if (Interlocked.Exchange(ref installing, 1) != 0) return;
-        var asset = manifest.Platforms["windows"];
+        var asset = manifest.Platforms[PlatformKey];
+        if (OperatingSystem.IsLinux()) { await InstallLinuxAsync(manifest, asset); return; }
         // 시도마다 새 폴더를 씁니다. 앞선 시도의 설치 스크립트(PowerShell)가 아직 그 폴더를 쓰고 있으면
         // 지우지 못해 "다른 프로세스가 사용 중" 오류가 났습니다. 지난 폴더는 지울 수 있는 것만 지웁니다.
         var root = Path.Combine(Path.GetTempPath(), "Ahna-update");
@@ -175,6 +182,60 @@ public sealed class UpdateService : IDisposable
         catch (Exception e)
         {
             Interlocked.Exchange(ref installing, 0);
+            Notify?.Invoke("아나 업데이트", "업데이트 설치 실패: " + e.Message, false);
+        }
+    }
+
+    /// 리눅스: tar.gz → 설치 폴더 옆(app.update)에 풀기 → 셸 스크립트가 아나 종료를 기다려 폴더를 바꾸고 다시 켭니다.
+    async Task InstallLinuxAsync(UpdateManifest manifest, UpdateAsset asset)
+    {
+        var install = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(install) ?? throw new InvalidOperationException("설치 폴더를 찾지 못했습니다.");
+        var staging = Path.Combine(parent, Path.GetFileName(install) + ".update");
+        try
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            Directory.CreateDirectory(staging);
+            var archive = Path.Combine(staging, "package.tar.gz");
+            Notify?.Invoke("아나 업데이트", $"v{manifest.Version} 내려받는 중…", false);
+            await using (var source = await http.GetStreamAsync(asset.Url))
+            await using (var target = File.Create(archive))
+                await source.CopyToAsync(target);
+            if (new FileInfo(archive).Length != asset.Size) throw new InvalidDataException("내려받은 파일의 크기가 맞지 않습니다.");
+            await using (var check = File.OpenRead(archive))
+                if (!Convert.ToHexString(await SHA256.HashDataAsync(check)).Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("내려받은 파일이 손상되었습니다(SHA-256 불일치).");
+            var extracted = Path.Combine(staging, "package");
+            Directory.CreateDirectory(extracted);
+            await using (var file = File.OpenRead(archive))
+            await using (var gz = new GZipStream(file, CompressionMode.Decompress))
+                await TarFile.ExtractToDirectoryAsync(gz, extracted, overwriteFiles: true);
+            File.Delete(archive);
+            var app = Directory.GetFiles(extracted, "ahna", SearchOption.AllDirectories).Select(Path.GetDirectoryName).FirstOrDefault(d => d is not null && File.Exists(Path.Combine(d, "ahna.dll")))
+                      ?? throw new InvalidDataException("패키지에 아나 실행 파일이 없습니다.");
+            File.SetUnixFileMode(Path.Combine(app, "ahna"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            var script = Path.Combine(staging, "apply-update.sh");
+            await File.WriteAllTextAsync(script, """
+#!/bin/sh
+# 아나 업데이트: 아나가 꺼지길 기다렸다가 설치 폴더를 바꾸고 다시 켭니다.
+pid="$1"; src="$2"; dst="$3"
+i=0; while kill -0 "$pid" 2>/dev/null && [ $i -lt 120 ]; do sleep 0.5; i=$((i+1)); done
+rm -rf "$dst.old"
+if mv "$dst" "$dst.old" && mv "$src" "$dst"; then rm -rf "$dst.old"; else [ -d "$dst" ] || mv "$dst.old" "$dst"; fi
+rm -rf "$dst.update"
+nohup "$dst/ahna" --background >/dev/null 2>&1 &
+""".Replace("
+", "
+"));
+            var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = parent };
+            foreach (var a in new[] { "-c", "nohup sh "$0" "$@" >/dev/null 2>&1 &", script, Environment.ProcessId.ToString(), app, install }) psi.ArgumentList.Add(a);
+            Process.Start(psi)?.WaitForExit(5000);
+            RequestExit();
+        }
+        catch (Exception e)
+        {
+            Interlocked.Exchange(ref installing, 0);
+            try { Directory.Delete(staging, true); } catch { }
             Notify?.Invoke("아나 업데이트", "업데이트 설치 실패: " + e.Message, false);
         }
     }

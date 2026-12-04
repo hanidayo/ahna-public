@@ -62,7 +62,8 @@ server.Delivered += text => Notify("아나 · 파일 전달 완료", text);
 server.ClientSaved += text => Notify("아나 · 상대 기기 저장 완료", text, recipientSaved: true);
 server.ClipboardReceived += sender => Notify("아나 · 글자 수신", sender + "에서 글자가 도착했습니다. 아나 화면의 클립보드에서 복사하세요.");
 server.NewAnnouncements += list => Desktop.Notify("아나 · 공지", list.Length == 1 ? list[0].Text : list.Length + "개의 새 공지가 있습니다. 아나 화면에서 확인하세요.");
-server.ServerNotice += (action, text) => { if (action != "update") Desktop.Notify("아나 · 서버 알림", text); };
+Ahna.Update.UpdateService? updater = null;
+server.ServerNotice += (action, text) => { if (action == "update") _ = updater?.CheckAsync(false); else Desktop.Notify("아나 · 서버 알림", text); };
 
 // 웹 화면의 [파일 보내기]: 파일 선택 창 → 이 컴퓨터에 연결한 기기로
 server.PickRequested = async target =>
@@ -105,10 +106,32 @@ if (!args.Contains("--background")) Desktop.Open(server.OwnerUrl);
 // 처음 실행: 초대 주소를 넣도록 화면이 옵션을 엽니다(웹 화면이 알아서).
 
 var stop = new TaskCompletionSource();
+// 업데이트(2.0부터 정식 배포): 6시간마다 확인해 알리고, 아나 화면의 옵션에서 [설치]를 누르면 바꾼 뒤 다시 켭니다.
+updater = new Ahna.Update.UpdateService
+{
+    Notify = (title, text, _) => Desktop.Notify(title, text),
+    RequestExit = () => stop.TrySetResult(),
+    IsBusy = () => false
+};
+server.UpdateRequested = async install =>
+{
+    var current = Ahna.Update.UpdateService.CurrentText;
+    if (install)
+    {
+        if (updater.Pending is not { } pending) return new TransferServer.UpdateState(current, null, false, false, "설치할 새 버전이 없습니다. 먼저 업데이트를 확인하세요.");
+        _ = Task.Run(updater.InstallPendingAsync);
+        return new TransferServer.UpdateState(current, pending.Version, true, false, "v" + pending.Version + "을 내려받아 설치합니다. 끝나면 아나가 다시 켜집니다(화면을 새로 고치세요).");
+    }
+    var manifest = await updater.CheckAsync(false) ?? updater.Pending;
+    if (manifest is not null) return new TransferServer.UpdateState(current, manifest.Version, true, false, "새 버전 v" + manifest.Version + "이 있습니다");
+    return updater.LastError is { } error ? new TransferServer.UpdateState(current, null, false, false, "업데이트 확인 실패 · " + error) : new TransferServer.UpdateState(current, current, false, false, "최신 버전입니다");
+};
+updater.Start();
 AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.TrySetResult();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.TrySetResult(); };
 using var sigterm = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.TrySetResult(); });
 await stop.Task;
+updater.Dispose();
 outbound.Dispose();
 await server.DisposeAsync();
 try { File.Delete(pidPath); } catch { }

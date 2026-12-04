@@ -1,13 +1,12 @@
-# 아나 리눅스판 (SteamOS 데스크톱 모드 등) — 개인용 빌드. 정식 릴리스·latest.json에는 넣지 않습니다.
-#   main에 올리면: 빌드 + 켜지는지 시험만
-#   Actions › linux › Run workflow: 빌드 + 시험 후, 저장소 관리자만 볼 수 있는 비공개 초안 릴리스 'linux-personal'에 올림
+# 아나 리눅스판 (SteamOS 데스크톱 모드 등) — 빌드와 시험. 정식 배포 파일은 release.yml이 만듭니다(Ahna-Linux-x64.tar.gz).
+#   main에 올리면: 빌드 + 켜지는지 시험 + 이 PC를 서버로 시험
 name: linux
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [linux/**, src/**, windows/wwwroot/**, windows/Ahna/OutboundDevices.cs, server/Common/**, server/Server/**, .github/workflows/linux.yml]
+    paths: [linux/**, src/**, windows/wwwroot/**, windows/Ahna/OutboundDevices.cs, windows/Updater/**, server/Common/**, server/Server/**, .github/workflows/linux.yml]
 
 permissions:
   contents: write
@@ -48,17 +47,35 @@ jobs:
           "$RUNNER_TEMP/ahna/ahna" --quit; sleep 2
           ! pgrep -x ahna >/dev/null || { echo "::error::--quit으로 꺼지지 않습니다"; exit 1; }
           echo "::notice::리눅스판 시험 통과 (켜기 · 화면 · 중복 실행 · 끄기)"
+      - name: 이 PC를 서버로 시험 (켜기 · 인증서 지문 · 자기 가입 · 다른 기기 가입 · 관리자 화면 · 끄기)
+        run: |
+          export HOME="$RUNNER_TEMP/home2" XDG_DATA_HOME="$RUNNER_TEMP/home2/.local/share" XDG_CONFIG_HOME="$RUNNER_TEMP/home2/.config"
+          mkdir -p "$HOME"
+          "$RUNNER_TEMP/ahna/ahna" --background > "$RUNNER_TEMP/lan.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:45861/ && break; sleep 1; done
+          url="$(cat "$XDG_DATA_HOME/AhnaOpen/owner-url")"; secret="${url#*#owner=}"
+          jar="$RUNNER_TEMP/jar"; api() { curl -sS -b "$jar" -c "$jar" -H "Content-Type: application/json" "$@"; }
+          api -H "X-Ahna-Owner: $secret" -X POST http://127.0.0.1:45861/api/owner -o /dev/null
+          r=$(api -X POST -d '{"enabled":true}' http://127.0.0.1:45861/api/admin/lan); echo "켜기: $(echo "$r" | head -c 400)"
+          invite=$(echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("invite") or "")')
+          [ -n "$invite" ] || { echo "::error::초대 주소가 없습니다: $r"; cat "$RUNNER_TEMP/lan.log"; exit 1; }
+          curl -fsSk https://127.0.0.1:45864/_ahna/health | grep -q ok || { echo "::error::PC 서버(HTTPS 45864)가 열리지 않습니다"; exit 1; }
+          pin=$(echo | openssl s_client -connect 127.0.0.1:45864 2>/dev/null | openssl x509 -outform DER | openssl dgst -sha256 -binary | head -c 16 | base64 | tr '+/' '-_' | tr -d '=')
+          case "$invite" in *"?pin=$pin") echo "인증서 지문 일치: $pin";; *) echo "::error::초대 주소의 지문($invite)이 인증서($pin)와 다릅니다"; exit 1;; esac
+          for i in $(seq 1 30); do st=$(api http://127.0.0.1:45861/api/admin/options | python3 -c 'import json,sys; print(json.load(sys.stdin).get("remoteStatus",""))'); case "$st" in *연결됨*) break;; esac; sleep 1; done
+          case "$st" in *연결됨*) echo "이 PC도 자기 서버에 연결됨: $st";; *) echo "::error::이 PC가 자기 서버에 연결하지 못했습니다: $st"; cat "$RUNNER_TEMP/lan.log"; exit 1;; esac
+          server="${invite%%/i/*}"; code="${invite#*/i/}"; code="${code%%\?*}"
+          tok=$(curl -sSk -X POST -H "Content-Type: application/json" -d "{\"invite\":\"$code\",\"computer\":\"$(python3 -c 'import uuid;print(uuid.uuid4().hex)')\",\"name\":\"CI\",\"platform\":\"Android\"}" "$server/_ahna/join")
+          echo "$tok" | grep -q '"token":"ahna\.' || { echo "::error::다른 기기가 가입하지 못했습니다: $tok"; exit 1; }
+          admin=$(api http://127.0.0.1:45861/api/admin/lan | python3 -c 'import json,sys; print(json.load(sys.stdin).get("admin") or "")')
+          curl -fsS -o /dev/null "${admin%%#*}" || { echo "::error::관리자 화면(45865)이 열리지 않습니다"; exit 1; }
+          pw="${admin#*#k=}"; curl -fsS -c "$RUNNER_TEMP/adm" -H "X-Ahna-Admin: 1" -H "Content-Type: application/json" -d "{\"password\":\"$pw\"}" http://127.0.0.1:45865/_ahna/admin/login -o /dev/null
+          curl -fsS -b "$RUNNER_TEMP/adm" -H "X-Ahna-Admin: 1" http://127.0.0.1:45865/_ahna/admin/api/state | python3 -c 'import json,sys; d=json.load(sys.stdin); print("관리자 화면 기기 수:", len(d.get("devices",[]))); assert len(d.get("devices",[]))>=2'
+          api -X POST -d '{"enabled":false}' http://127.0.0.1:45861/api/admin/lan -o /dev/null; sleep 1
+          ! curl -sk -o /dev/null https://127.0.0.1:45864/_ahna/health || { echo "::error::끈 뒤에도 PC 서버가 열려 있습니다"; exit 1; }
+          "$RUNNER_TEMP/ahna/ahna" --quit; sleep 1
+          echo "::notice::이 PC를 서버로 시험 통과"
       - name: 묶기
         run: |
           cd "$RUNNER_TEMP" && mv ahna ahna-linux && tar -czf Ahna-Linux-x64.tar.gz ahna-linux
           echo "::notice::$(du -h Ahna-Linux-x64.tar.gz | cut -f1)"
-      - name: 비공개 초안 릴리스 'linux-personal'에 올리기
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GH_REPO: "${{ github.repository }}" }
-        run: |
-          if ! gh release view linux-personal >/dev/null 2>&1; then
-            gh release create linux-personal --draft --title "아나 리눅스판 (개인용 · 비공개 초안)" \
-              --notes "정식 배포가 아닌 개인용 빌드입니다. 이 초안은 공개하지 마세요. 설치: 압축을 풀고 sh install.sh" --target "${{ github.sha }}"
-          fi
-          gh release upload linux-personal "$RUNNER_TEMP/Ahna-Linux-x64.tar.gz" --clobber
-          echo "::notice::Releases의 'linux-personal' 초안에 올렸습니다 (저장소 관리자만 보임)"

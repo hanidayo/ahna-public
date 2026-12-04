@@ -299,8 +299,34 @@ jobs:
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: python3 scripts/release_asset.py dist/Ahna-Android.apk "${{ needs.version.outputs.v }}"
 
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs:
+      asset: ${{ steps.up.outputs.asset }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "${{ env.DOTNET_VERSION }}" }
+      - run: python3 scripts/set_version.py "${{ needs.version.outputs.v }}"
+      - name: 업데이트 저장소 맞추기
+        run: python3 scripts/set_repo.py "${{ github.repository }}"
+      - name: 리눅스판 (x64, .NET 포함)
+        run: |
+          dotnet publish linux/Ahna.Linux.csproj -c Release -r linux-x64 --self-contained -p:Version="${{ needs.version.outputs.v }}" -o "$RUNNER_TEMP/ahna-linux" -v q 2>&1 | tee "$RUNNER_TEMP/build.log"
+          [ "${PIPESTATUS[0]}" -eq 0 ] || { grep -E "error" "$RUNNER_TEMP/build.log" | sort -u | head -20 | sed 's/^/::error::/'; exit 1; }
+          rm -f "$RUNNER_TEMP"/ahna-linux/*.pdb
+          cp linux/먼저읽기.md "$RUNNER_TEMP/ahna-linux/"
+          mkdir -p dist && tar -C "$RUNNER_TEMP" -czf dist/Ahna-Linux-x64.tar.gz ahna-linux
+          echo "::notice::리눅스판 $(du -h dist/Ahna-Linux-x64.tar.gz | cut -f1)"
+      - name: 배포 저장소에 올리기 (정식 배포)
+        if: ${{ github.event.inputs.publish == 'true' }}
+        id: up
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: python3 scripts/release_asset.py dist/Ahna-Linux-x64.tar.gz "${{ needs.version.outputs.v }}"
+
   publish:
-    needs: [version, server, windows, ios, mac, android]
+    needs: [version, server, windows, ios, mac, android, linux]
     if: ${{ github.event.inputs.publish == 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -312,6 +338,7 @@ jobs:
           IOS: ${{ needs.ios.outputs.asset }}
           MAC: ${{ needs.mac.outputs.asset }}
           ANDROID: ${{ needs.android.outputs.asset }}
+          LINUX: ${{ needs.linux.outputs.asset }}
           RELEASE_BASE: https://github.com/${{ github.repository }}/releases/download/v${{ needs.version.outputs.v }}
           NOTES_URL: https://github.com/${{ github.repository }}/releases/latest
         run: python3 scripts/make_manifest.py "${{ needs.version.outputs.v }}" dist/latest.json

@@ -17,6 +17,8 @@
     <Compile Include="../src/Models.cs;../src/TransferServer.cs;../src/DirectChannel.cs" Link="Core/%(Filename)%(Extension)" />
     <!-- 이 컴퓨터가 추가한 기기(서버 주소 + 상대 6자리 코드)로 보내기: Windows와 같은 코드(화면 없는 부분) -->
     <Compile Include="../windows/Ahna/OutboundDevices.cs" Link="Core/OutboundDevices.cs" />
+    <!-- 업데이트: Windows와 같은 코드(리눅스는 tar.gz를 받아 폴더를 바꿈) -->
+    <Compile Include="../windows/Updater/UpdateService.cs" Link="Core/UpdateService.cs" />
     <Compile Include="../server/Common/*.cs" Link="Remote/%(Filename)%(Extension)" />
     <!-- 이 PC를 서버로: Docker 서버판과 같은 서버 코드 -->
     <Compile Include="../src/LanServer.cs" Link="Core/LanServer.cs" />

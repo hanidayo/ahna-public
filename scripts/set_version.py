@@ -51,6 +51,7 @@ for plist in ("mac/Bundle/Info.plist", "mac/ShareExtension/Info.plist"):
     sub(plist, r"(<key>CFBundleShortVersionString</key>\s*<string>)[^<]*", rf"\g<1>{v}")
     sub(plist, r"(<key>CFBundleVersion</key>\s*<string>)[^<]*", rf"\g<1>{code}")
 sub("mac/Receiver/Ahna.MacReceiver.csproj", r"<Version>[^<]*</Version>", f"<Version>{v}</Version>")
+sub("linux/Ahna.Linux.csproj", r"<Version>[^<]*</Version>", f"<Version>{v}</Version>")
 
 # iOS
 sub("ios/Ahna.xcodeproj/project.pbxproj", r'"MARKETING_VERSION" = "[^"]*";', f'"MARKETING_VERSION" = "{v}";')
