@@ -1708,7 +1708,10 @@ public class MainActivity extends Activity {
         Target t = selectedTarget();
         if (t == null) { status("받을 기기를 연결하세요."); return; }
         Client c = t.client; String id = t.hostPeer; String device = t.name;
-        work(() -> { if (c == null) server.sendClipboard(value, id); else c.sendClipboard(value); status("글자를 보냈습니다. 받은 기기에서 복사하세요."); logTransfer(true, "글자", device, value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length, value, null); });
+        work(() -> { if (c == null) server.sendClipboard(value, id); else c.sendClipboard(value);
+            // 보낸 글자는 입력칸에서 지웁니다(보내는 동안 고친 글자는 남김).
+            runOnUiThread(() -> { if (draft.getText().toString().equals(value)) draft.setText(""); });
+            status("글자를 보냈습니다. 받은 기기에서 복사하세요."); logTransfer(true, "글자", device, value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length, value, null); });
     }
 
     void showSharePicker() {

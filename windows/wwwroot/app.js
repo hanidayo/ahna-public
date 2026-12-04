@@ -547,6 +547,8 @@ $('sendClipboard').onclick = async () => {
       const r = await fetch('/api/upload?kind=clipboard&batch=' + batchId(), { method:'POST', credentials:'same-origin', headers:{'Content-Type':'text/plain; charset=utf-8'}, body:text });
       if (!r.ok) throw new Error('글자 전송 실패 (' + r.status + '). 컴퓨터 앱을 업데이트하고 연결을 확인하세요.');
     }
+    // 보낸 글자는 입력칸에서 지웁니다(이어서 다른 글자를 바로 붙여 넣을 수 있게). 보내는 동안 고친 글자는 남깁니다.
+    if ($('clipboardDraft').value === text) $('clipboardDraft').value = '';
     message('글자를 보냈습니다. 받은 쪽에서 확인하고 복사하세요.');
   } catch(e) { message(e.message); }
   finally { $('sendClipboard').disabled = false; await refresh(); }

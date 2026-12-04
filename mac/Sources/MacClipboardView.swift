@@ -178,6 +178,8 @@ import AppKit
                 if case .device(let id)? = kind { try await receiver.sendClipboard(text, target: id) }
                 else if case .computer(let id)? = kind, let connection = client.connections.first(where: { $0.id == id }) { try await connection.sendClipboard(text) }
                 else { throw AhnaError.message("받을 기기를 선택하고 연결을 확인하세요.") }
+                // 보낸 글자는 입력칸에서 지웁니다(보내는 동안 고친 글자는 남김).
+                if draft == text { draft = "" }
                 notice = "글자를 보냈습니다. 받은 쪽에서 ‘복사’를 누르세요."
             } catch { notice = error.localizedDescription }
         }

@@ -750,6 +750,8 @@ struct SendReceiveScreen: View {
                     TransferLog.shared.record(sent: true, name: "글자", device: t.name, bytes: Int64(text.utf8.count), preview: TransferLog.preview(text))
                 }
                 else { throw AhnaError.message("받을 기기를 선택하세요.") }
+                // 보낸 글자는 입력칸에서 지웁니다(보내는 동안 고친 글자는 남김).
+                if draft == text { draft = "" }
                 notice = "글자를 보냈습니다. 받은 기기에서 복사하세요."
             } catch { notice = error.localizedDescription }
         }
