@@ -10,7 +10,7 @@ import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 repo = sys.argv[1].strip()
 if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo): sys.exit("저장소는 OWNER/REPO 형식이어야 합니다: " + repo)
-files = ["server/Common/Wire.cs", "windows/Ahna.Remote/Wire.cs", "ios/Shared/Brand.swift", "mac/Sources/Brand.swift",
+files = ["server/Common/Wire.cs", "ios/Shared/Brand.swift", "mac/Sources/Brand.swift",
          "android/app/src/main/java/me/ahna/Brand.java", "worker/src/index.js"]
 for rel in files:
     p = root / rel
