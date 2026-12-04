@@ -30,7 +30,7 @@ final class MobileDirectHost: @unchecked Sendable {
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.connectionProxyDictionary = [:]
-        session = URLSession(configuration: config)
+        session = Brand.pinnedSession(config)
     }
 
     func start() {

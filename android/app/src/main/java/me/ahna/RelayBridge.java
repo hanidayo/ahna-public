@@ -58,7 +58,7 @@ public final class RelayBridge implements Closeable {
     }catch(Exception ignored){}finally{if(c!=null){c.close();active.remove(c);}}}
     static final class Channel extends WebSocketClient {
         final BlockingQueue<Object> incoming=new ArrayBlockingQueue<>(8);
-        Channel(URI uri,Map<String,String> headers){super(uri,new Draft_6455(Collections.emptyList(),65536),headers,15000);setConnectionLostTimeout(40);}
+        Channel(URI uri,Map<String,String> headers){super(uri,new Draft_6455(Collections.emptyList(),65536),headers,15000);setConnectionLostTimeout(40);if("wss".equals(uri.getScheme()))setSocketFactory(Brand.tls().getSocketFactory());}
         @Override protected void onSetSSLParameters(SSLParameters params){params.setEndpointIdentificationAlgorithm("HTTPS");}
         public void onOpen(ServerHandshake h){}
         public void onMessage(String value){if(value.length()>32768||!incoming.offer(value))close();}

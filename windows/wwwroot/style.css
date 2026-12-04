@@ -232,3 +232,11 @@ body{word-break:keep-all;overflow-wrap:break-word}body.paired .foot{display:none
 /* 전송 기록·받은 글자: 미리보기 한 줄과 시각 */
 .fileMeta small.oneLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .clipList .fileMeta small.clipTime{margin:3px 0 0}
+
+/* 이 PC를 서버로 */
+.lanInvite{display:flex;gap:14px;align-items:flex-start;margin-top:10px}
+.lanInvite img{width:132px;height:132px;flex:none;border-radius:8px;background:#fff;padding:6px;image-rendering:pixelated}
+.lanText{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}.lanText label{margin:0;font-size:12px;line-height:1.5}
+.lanText input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.lanText .joinRow{flex-wrap:wrap}
+@media (max-width:520px){.lanInvite{flex-direction:column}}

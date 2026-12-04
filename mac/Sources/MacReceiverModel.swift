@@ -20,6 +20,14 @@ struct MacReceiverDevice: Identifiable, Equatable {
     @Published var remoteStatus = ""
     @Published var remoteEnabled = false
     @Published var remoteURL = Brand.server
+    // 이 Mac을 서버로 (같은 네트워크): 수신 서비스의 lan 상태
+    @Published var lanEnabled = false
+    @Published var lanRunning = false
+    @Published var lanInvite = ""
+    @Published var lanAddress = ""
+    @Published var lanError = ""
+    @Published var lanAdmin = ""
+    @Published var lanJoined = false
     /// 아나 서버에 가입했는지 (nil: 아직 모름). false면 첫 화면에서 초대 코드를 묻습니다.
     @Published var joined: Bool?
     /// 서버 관리자 공지(읽은 공지는 3일 뒤 빠짐). 새 공지가 오면 showNotices로 팝업을 띄웁니다.
@@ -104,6 +112,11 @@ struct MacReceiverDevice: Identifiable, Equatable {
         do { joining = !remoteKey.trimmingCharacters(in: .whitespaces).isEmpty; message = ""; try write(["command": "configure", "savePath": savePath, "remoteEnabled": true, "remoteUrl": Brand.server, "remoteKey": remoteKey.trimmingCharacters(in: .whitespaces)]); remoteKey = "" }
         catch { message = "수신 서비스가 실행 중인지 확인하세요." }
     }
+    func setLan(_ on: Bool) {
+        do { message = on ? "이 Mac을 서버로 켜는 중…" : ""; try write(["command": "lanSet", "enabled": on]) }
+        catch { message = "수신 서비스가 실행 중인지 확인하세요." }
+    }
+    func newLanInvite() { try? write(["command": "lanInvite"]) }
     func sendClipboard(_ text: String, target: String) async throws {
         guard !text.isEmpty, !text.contains("\0"), text.utf8.count <= 65536 else { throw AhnaError.message("보낼 글자를 붙여넣어 주세요. 최대 64 KB까지 보낼 수 있습니다.") }
         _ = try await clipboardCommand(["command": "clipboardSend", "target": target, "text": text])
@@ -267,10 +280,16 @@ struct MacReceiverDevice: Identifiable, Equatable {
                     }
                 }
             }
-            if !loadedOptions {
-                remoteEnabled = true
-                if let url = object["remoteUrl"] as? String, !url.isEmpty { remoteURL = url; try? ComputerVault.saveServerURL(url) }
-                loadedOptions = true
+            if !loadedOptions { remoteEnabled = true; loadedOptions = true }
+            // 서버 주소·인증서 지문이 바뀌면(이 Mac을 서버로 켜고 끄기 포함) 공유 메뉴도 같이 쓰도록 저장합니다.
+            if let url = object["remoteUrl"] as? String, !url.isEmpty {
+                let pinValue = object["remotePin"] as? String ?? ""
+                if url != remoteURL || pinValue != Brand.pin { remoteURL = url; try? ComputerVault.saveServerURL(url, pin: pinValue) }
+            }
+            if let lan = object["lan"] as? [String: Any] {
+                lanEnabled = lan["enabled"] as? Bool ?? false; lanRunning = lan["running"] as? Bool ?? false
+                lanInvite = lan["invite"] as? String ?? ""; lanAddress = lan["address"] as? String ?? ""
+                lanError = lan["error"] as? String ?? ""; lanAdmin = lan["admin"] as? String ?? ""; lanJoined = lan["joined"] as? Bool ?? false
             }
         case "saved": message = joining ? "서버에 연결했습니다." : "옵션을 저장했습니다."; joining = false
         case "received": message = (object["message"] as? String ?? "파일") + " · 저장 완료"

@@ -166,7 +166,7 @@ struct NearbyOutgoing: Identifiable, Equatable {
                 if let url = URL(string: offer.url + "/decline") {
                     var request = URLRequest(url: url); request.httpMethod = "POST"; request.httpBody = Data(); request.timeoutInterval = 20
                     let post = request
-                    Task { _ = try? await URLSession.shared.data(for: post) }
+                    Task { _ = try? await Brand.session.data(for: post) }
                 }
             case .guest(let token): host?.answerGuest(token, accept: false)
             }
@@ -202,7 +202,7 @@ struct NearbyOutgoing: Identifiable, Equatable {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 4 * 3600
-        let session = URLSession(configuration: config)
+        let session = Brand.pinnedSession(config)
         defer { session.finishTasksAndInvalidate() }
         do {
             guard let infoURL = URL(string: offer.url + "/info") else { throw AhnaError.message("올바르지 않은 주소입니다.") }

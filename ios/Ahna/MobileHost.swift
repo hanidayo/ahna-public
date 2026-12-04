@@ -703,9 +703,12 @@ private final class MobileHTTPRequest {
     func join(invite: String) async {
         // 공개판: 초대 주소(https://서버/i/코드)에서 서버 주소와 초대 코드를 얻습니다. 코드만 넣으면 예전에 연결한 서버로.
         guard !invite.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        guard let parsed = Brand.parseInvite(invite) else { remoteStatus = "초대 주소가 올바르지 않습니다. 서버 관리자에게 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요."; return }
+        guard let parsed = Brand.parseInviteWithPin(invite) else { remoteStatus = "초대 주소가 올바르지 않습니다. 서버 관리자에게 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요."; return }
         let server = parsed.server.isEmpty ? Brand.server : parsed.server
         let code = parsed.code
+        // PC 서버(같은 네트워크)면 초대 주소의 인증서 지문을 믿습니다. 코드만 넣으면 지금 서버의 지문 그대로.
+        let pin = parsed.server.isEmpty ? Brand.pin : parsed.pin
+        Brand.trustPin(pin)
         guard !server.isEmpty else { remoteStatus = "서버 주소가 없습니다. 초대 코드만이 아니라 초대 주소 전체(https://서버/i/초대코드)를 넣어 주세요."; return }
         guard !code.isEmpty else { remoteStatus = "초대 주소에 초대 코드가 없습니다. 서버 관리자에게 받은 주소를 그대로 넣어 주세요."; return }
         // 이 기기의 받기 준비(키체인 등)가 실패했으면 가입할 수 없습니다. 아무 반응 없이 끝나지 않게 이유를 보여 줍니다.
@@ -716,15 +719,15 @@ private final class MobileHTTPRequest {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["invite": code, "computer": engine.identity, "name": engine.name, "platform": UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"])
         do {
-            let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+            let (data, response) = try await Brand.pinnedSession(.ephemeral).data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             if status == 404 { remoteStatus = "서버에 초대 코드가 설정되지 않았습니다. 서버 관리자에게 알려 주세요."; return }
             if status == 429 { remoteStatus = "초대 코드를 너무 많이 시도했습니다. 10분 뒤에 다시 시도하세요."; return }
             guard status == 200, let token = body?["token"] as? String, Brand.isMemberToken(token) else { remoteStatus = (body?["error"] as? String) ?? "연결하지 못했습니다 (\(status))."; return }
-            try? ComputerVault.saveServerURL(server); UserDefaults.standard.set(server, forKey: "mobileNasURL")
+            try? ComputerVault.saveServerURL(server, pin: pin); UserDefaults.standard.set(server, forKey: "mobileNasURL")
             nasAddress = server; nasKey = token; configureNAS(); needsJoin = false
-        } catch { remoteStatus = "서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요." }
+        } catch { remoteStatus = pin.isEmpty ? "서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요." : "PC 서버에 연결하지 못했습니다. 이 iPhone이 그 PC와 같은 와이파이에 있는지, 그 PC에서 아나가 켜져 있는지 확인하세요." }
     }
     func configureNAS() {
         relay?.stop(); relay = nil
@@ -790,7 +793,7 @@ private final class MobileHTTPRequest {
     }
     func refreshNotices() async {
         guard let request = noticeRequest("/_ahna/notices", "GET") else { return }
-        guard let (data, response) = try? await URLSession(configuration: .ephemeral).data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await Brand.pinnedSession(.ephemeral).data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
               let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["notices"] as? [[String: Any]] else { return }
         serverNotices = list.prefix(30).compactMap { item in
             guard let id = item["id"] as? String, let text = item["text"] as? String, !id.isEmpty, !text.isEmpty else { return nil }
@@ -807,7 +810,7 @@ private final class MobileHTTPRequest {
     func readNotice(_ id: String) {
         var read = noticeRead; guard read[id] == nil else { return }
         read[id] = Date().timeIntervalSince1970; noticeRead = read; applyNotices()
-        if let request = noticeRequest("/_ahna/notices/\(id)/read", "POST") { Task { _ = try? await URLSession(configuration: .ephemeral).data(for: request) } }
+        if let request = noticeRequest("/_ahna/notices/\(id)/read", "POST") { Task { _ = try? await Brand.pinnedSession(.ephemeral).data(for: request) } }
     }
     func deleteNotice(_ id: String) { guard noticeRead[id] != nil else { return }; noticeDeleted = Array(Set(noticeDeleted + [id])); applyNotices() }
     func disableNAS() { UserDefaults.standard.set(false, forKey: "mobileNasEnabled"); relay?.stop(); relay = nil; remoteStatus = "서버 설정이 필요합니다." }

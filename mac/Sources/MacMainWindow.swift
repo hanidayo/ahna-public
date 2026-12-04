@@ -8,6 +8,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import CoreImage.CIFilterBuiltins
 
 // MARK: - 팔레트 (라이트/다크 자동)
 
@@ -1001,6 +1002,7 @@ private struct MacPendingItem: Identifiable {
             }
             optionRow("서버", value: nasSummary, action: editing == .nas ? "닫기" : "변경") { toggle(.nas) }
             if editing == .nas { nasEditor }
+            lanEditor
             optionRow("받은 파일 저장 위치", value: folderDisplay, action: "폴더 선택", disabled: client.busy) { chooseFolder() }
             folderExtras
         }
@@ -1063,6 +1065,52 @@ private struct MacPendingItem: Identifiable {
                     .font(.system(size: 12)).foregroundColor(MacTheme.muted)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) { MacHairline() }
+    }
+
+    /// 이 Mac을 서버로: 인터넷 서버 없이 같은 와이파이의 기기가 이 Mac에 연결합니다.
+    private var lanEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(get: { receiver.lanEnabled }, set: { on in
+                let alert = NSAlert()
+                alert.messageText = on ? "이 Mac을 서버로 쓸까요?" : "이 Mac 서버를 끌까요?"
+                alert.informativeText = on ? "같은 네트워크의 기기가 이 Mac에 연결해 주고받습니다. 지금 연결한 서버가 있으면 끌 때까지 쉬고, 끄면 다시 그 서버로 돌아갑니다." : "이 Mac에 연결한 기기는 이 Mac과 주고받을 수 없게 됩니다."
+                alert.addButton(withTitle: on ? "켜기" : "끄기"); alert.addButton(withTitle: "취소")
+                if alert.runModal() == .alertFirstButtonReturn { receiver.setLan(on) }
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("이 Mac을 서버로").font(.system(size: 13))
+                    Text("인터넷 서버 없이, 같은 와이파이·공유기 안의 기기가 이 Mac에 연결합니다 · 이 Mac이 켜져 있어야 합니다")
+                        .font(.system(size: 12)).foregroundColor(MacTheme.faint).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
+            if receiver.lanEnabled {
+                HStack(alignment: .top, spacing: 12) {
+                    if let qr = LanQR.image(receiver.lanInvite) {
+                        Image(nsImage: qr).interpolation(.none).resizable().frame(width: 128, height: 128)
+                            .padding(6).background(Color.white).cornerRadius(8)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("초대 주소 · 휴대폰 카메라로 QR을 비추고 링크를 길게 눌러 복사한 뒤 아나 앱에 붙여 넣으세요")
+                            .font(.system(size: 12)).foregroundColor(MacTheme.faint).fixedSize(horizontal: false, vertical: true)
+                        Text(receiver.lanInvite.isEmpty ? "-" : receiver.lanInvite)
+                            .font(.system(size: 12, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button("복사") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(receiver.lanInvite, forType: .string) }
+                                .buttonStyle(MacButtonStyle(kind: .secondary, height: 28, fontSize: 12)).disabled(receiver.lanInvite.isEmpty)
+                            Button("초대 코드 새로") { receiver.newLanInvite() }
+                                .buttonStyle(MacButtonStyle(kind: .secondary, height: 28, fontSize: 12))
+                            Button("관리자 화면") { if let url = URL(string: receiver.lanAdmin) { NSWorkspace.shared.open(url) } }
+                                .buttonStyle(MacButtonStyle(kind: .secondary, height: 28, fontSize: 12)).disabled(receiver.lanAdmin.isEmpty)
+                        }
+                    }
+                }
+                Text(!receiver.lanError.isEmpty ? receiver.lanError : !receiver.lanRunning ? "시작하는 중…" : receiver.lanInvite.isEmpty ? "이 Mac이 연결된 네트워크를 찾지 못했습니다." : (receiver.lanJoined ? "켜짐 · 이 Mac도 연결됨 · " : "켜짐 · ") + receiver.lanAddress + " · 공유기에서 이 Mac의 IP를 고정해 두면 주소가 바뀌지 않습니다.")
+                    .font(.system(size: 12)).foregroundColor(MacTheme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 10)
@@ -1256,5 +1304,21 @@ struct MacMeaningBanner: View {
             HStack { Spacer(); Button("닫기") { dismiss() }.buttonStyle(MacButtonStyle(kind: .secondary, height: 30, fontSize: 13)).keyboardShortcut(.cancelAction) }
         }
         .padding(22).frame(width: 460)
+    }
+}
+
+/// 초대 주소 QR (이 Mac을 서버로)
+enum LanQR {
+    private static var cache: (String, NSImage)?
+    static func image(_ text: String) -> NSImage? {
+        guard !text.isEmpty else { return nil }
+        if let cache, cache.0 == text { return cache.1 }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8); filter.correctionLevel = "M"
+        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
+        let rep = NSCIImageRep(ciImage: output)
+        let image = NSImage(size: rep.size); image.addRepresentation(rep)
+        cache = (text, image)
+        return image
     }
 }

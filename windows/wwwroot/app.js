@@ -603,6 +603,36 @@ function fillOptions(o) {
   if (state?.platform === 'Linux') { $('optStartupLabel').textContent = '로그인 시 자동 시작'; $('optExplorer').closest('.switchRow').hidden = true; }
   $('optUpdateCheck').disabled = !o.updates;
 }
+/* 이 PC를 서버로: /api/admin/lan */
+let lan = null, lanBusy = false;
+function fillLan(l) {
+  lan = l;
+  setSwitch('optLanSwitch', l.enabled);
+  $('optLanBody').hidden = !l.enabled;
+  $('optLanInvite').value = l.invite || '';
+  if (l.qr) { $('optLanQr').src = l.qr; $('optLanQr').hidden = false; } else $('optLanQr').hidden = true;
+  $('optLanAdmin').disabled = !l.admin;
+  $('optLanStatus').textContent = l.error ? l.error
+    : !l.running ? '시작하는 중…'
+    : !l.invite ? '이 PC가 연결된 네트워크를 찾지 못했습니다. 와이파이·랜선 연결을 확인하세요.'
+    : (l.joined ? '켜짐 · 이 PC도 연결됨 · ' : '켜짐 · ') + l.address + ' · 공유기에서 이 PC의 IP를 고정해 두면 주소가 바뀌지 않습니다.';
+}
+async function refreshLan() { try { fillLan(await api('/api/admin/lan')); } catch { $('optLan').hidden = true; } }
+async function lanAction(body, done) {
+  if (lanBusy) return; lanBusy = true; optionsError('');
+  try { fillLan(await api('/api/admin/lan', body)); if (done) message(done); fillOptions(await api('/api/admin/options')); }
+  catch (e) { optionsError(e.message); await refreshLan(); }
+  finally { lanBusy = false; }
+}
+$('optLanSwitch').onclick = () => {
+  const on = !switchOn('optLanSwitch');
+  if (on && !confirm('이 PC를 서버로 쓸까요?\n\n같은 네트워크의 기기가 이 PC에 연결해 주고받습니다. 지금 연결한 서버가 있으면 끌 때까지 쉬고, 끄면 다시 그 서버로 돌아갑니다.' + (state?.platform === 'Windows' ? '\n\nWindows 방화벽 창이 뜨면 [허용]을 눌러 주세요.' : ''))) return;
+  if (!on && !confirm('이 PC 서버를 끌까요? 이 PC에 연결한 기기는 이 PC와 주고받을 수 없게 됩니다.')) return;
+  lanAction({ enabled: on }, on ? '이 PC를 서버로 켰습니다. 초대 주소를 다른 기기에 보내세요.' : '이 PC 서버를 껐습니다.');
+};
+$('optLanCopy').onclick = async () => { try { await navigator.clipboard.writeText($('optLanInvite').value); message('초대 주소를 복사했습니다.'); } catch { $('optLanInvite').select(); } };
+$('optLanNew').onclick = () => { if (confirm('초대 코드를 새로 만들까요? 예전 초대 주소로는 더 이상 연결할 수 없습니다(이미 연결한 기기는 그대로).')) lanAction({ action: 'invite' }, '초대 코드를 새로 만들었습니다.'); };
+$('optLanAdmin').onclick = () => { if (lan?.admin) window.open(lan.admin, '_blank', 'noopener'); };
 async function openOptions() {
   if (!state?.owner) return;
   optionsReturnFocus = document.activeElement;
@@ -614,6 +644,7 @@ async function openOptions() {
   refreshNearby();
   try { fillOptions(await api('/api/admin/options')); }
   catch(e) { optionsError(e.message); }
+  refreshLan();
 }
 function closeOptions(restoreFocus = true) {
   if (!isOpen()) return;

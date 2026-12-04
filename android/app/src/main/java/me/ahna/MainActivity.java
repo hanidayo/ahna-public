@@ -894,16 +894,19 @@ public class MainActivity extends Activity {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String text = invite.getText().toString().trim();
             if (text.isEmpty()) { invite.requestFocus(); return; }
-            String[] parsed = Brand.parseInvite(text);
+            String[] parsed = Brand.parseInviteWithPin(text);
             if (parsed == null) { state.setText("초대 주소가 올바르지 않습니다. 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요."); invite.requestFocus(); return; }
             String serverUrl = parsed[0].isEmpty() ? Brand.SERVER : parsed[0], code = parsed[1];
+            // PC 서버(같은 네트워크)면 초대 주소의 인증서 지문을 믿습니다. 코드만 넣으면 지금 서버의 지문 그대로.
+            String pin = parsed[0].isEmpty() ? Brand.PIN : parsed[2];
+            Brand.trustPin(pin);
             if (serverUrl.isEmpty()) { state.setText("서버 주소가 없습니다. 초대 코드만이 아니라 초대 주소 전체를 넣어 주세요."); invite.requestFocus(); return; }
             if (code.isEmpty()) { state.setText("초대 주소에 초대 코드가 없습니다. 받은 주소를 그대로 넣어 주세요."); invite.requestFocus(); return; }
             d.dismiss();
             work(() -> {
                 String k = join(serverUrl, code);
                 RelayBridge.validate(serverUrl, k, false);
-                Brand.save(prefs, serverUrl);
+                Brand.save(prefs, serverUrl, pin);
                 prefs.edit().putString("nasKey", encrypt(k)).putBoolean("nasEnabled", true).commit();
                 startRelay();
                 runOnUiThread(() -> { updateSettingsValues(); showAddresses(); });

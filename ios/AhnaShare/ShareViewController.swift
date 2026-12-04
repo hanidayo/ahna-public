@@ -132,7 +132,7 @@ enum SharedText {
             guard let self else { return }
             do {
                 guard let token = ComputerVault.memberToken(), Brand.isMemberToken(token) else { throw AhnaError.message("아나 본체 앱을 한 번 열어 서버에 연결한 뒤 다시 시도하세요.") }
-                let session = URLSession(configuration: .ephemeral)
+                let session = Brand.pinnedSession(.ephemeral)
                 defer { session.finishTasksAndInvalidate() }
                 func request(_ path: String, _ method: String) -> URLRequest {
                     var r = URLRequest(url: URL(string: Brand.server + path)!); r.httpMethod = method; r.timeoutInterval = 60
@@ -205,7 +205,7 @@ enum SharedText {
         guard let drop, let token = ComputerVault.memberToken(), let url = URL(string: Brand.server + "/_ahna/drop/\(drop)/cancel") else { return }
         var r = URLRequest(url: url); r.httpMethod = "POST"; r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         let post = r; self.drop = nil
-        Task { _ = try? await URLSession.shared.data(for: post) }
+        Task { _ = try? await Brand.session.data(for: post) }
     }
     static func summary(_ names: [String]) -> String {
         let types = names.map { UTType(filenameExtension: ($0 as NSString).pathExtension) }

@@ -112,7 +112,7 @@ final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) { sent(totalBytesSent) }
 }
 
-final class NoAPIRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class NoAPIRedirects: PinnedTrust, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         // Explicit per-PC cookies must never follow a redirect to a different server.
         completionHandler(nil)
@@ -126,6 +126,8 @@ private struct SharedConfiguration: Codable, Equatable {
     var memberToken: String?
     /// 공개판: 연결한 아나 서버 주소(초대 주소에서 얻음)
     var server: String?
+    /// PC 서버(자체 서명 인증서)의 지문. 공인 인증서 서버면 없음
+    var serverPin: String?
 }
 
 // The containing app owns configuration; the share extension reads the same item.
@@ -178,9 +180,13 @@ enum ComputerVault {
     }
     /// 연결한 아나 서버 주소. 아직 연결 전이면 빈 문자열.
     static func serverURL() -> String { (((try? configuration()) ?? nil)?.server ?? "").trimmingCharacters(in: .whitespaces) }
-    static func saveServerURL(_ server: String) throws {
-        if serverURL() == server { return }
-        try cache.update(default: SharedConfiguration(profiles: [], deviceName: nil)) { $0.server = server }
+    static func serverPin() -> String { ((try? configuration()) ?? nil)?.serverPin ?? "" }
+    /// 서버 주소와 인증서 지문(PC 서버). pin이 nil이면 같은 서버일 때 지금 지문 그대로, 다른 서버면 지움.
+    static func saveServerURL(_ server: String, pin: String? = nil) throws {
+        let current = serverURL()
+        let newPin = Brand.cleanPin(pin ?? (current == server ? serverPin() : ""))
+        if current == server && serverPin() == newPin { return }
+        try cache.update(default: SharedConfiguration(profiles: [], deviceName: nil)) { $0.server = server; $0.serverPin = newPin }
     }
     static func saveDeviceName(_ name: String) throws {
         try cache.update(default: SharedConfiguration(profiles: [], deviceName: nil)) { $0.deviceName = name }

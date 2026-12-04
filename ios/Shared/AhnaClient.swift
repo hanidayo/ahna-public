@@ -112,7 +112,7 @@ final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) { sent(totalBytesSent) }
 }
 
-final class NoAPIRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class NoAPIRedirects: PinnedTrust, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         // Explicit per-PC cookies must never follow a redirect to a different server.
         completionHandler(nil)
@@ -128,6 +128,8 @@ private struct SharedConfiguration: Codable {
     var memberToken: String?
     /// 공개판: 연결한 아나 서버 주소(초대 주소에서 얻음)
     var server: String?
+    /// PC 서버(자체 서명 인증서)의 지문. 공인 인증서 서버면 없음
+    var serverPin: String?
 }
 
 /// 아이폰 HEIC 사진을 어느 컴퓨터에서나 열리는 JPG로 바꿉니다(촬영 정보·방향 유지). HEIC가 아니면 그대로 돌려줍니다.
@@ -195,11 +197,20 @@ enum ComputerVault {
         if !value.isEmpty { cachedServer = value }
         return value
     }
-    static func saveServerURL(_ server: String) throws {
+    private static var cachedPin: String?
+    static func serverPin() -> String {
+        if let cachedPin { return cachedPin }
+        let value = ((try? configuration()) ?? nil)?.serverPin ?? ""
+        cachedPin = value
+        return value
+    }
+    /// 서버 주소와 인증서 지문(PC 서버). pin이 nil이면 같은 서버일 때 지금 지문 그대로, 다른 서버면 지움.
+    static func saveServerURL(_ server: String, pin: String? = nil) throws {
         var config = try configuration() ?? SharedConfiguration(profiles: [], deviceName: nil)
-        cachedServer = server
-        if config.server == server { return }
-        config.server = server
+        let newPin = Brand.cleanPin(pin ?? (config.server == server ? config.serverPin ?? "" : ""))
+        cachedServer = server; cachedPin = newPin
+        if config.server == server && (config.serverPin ?? "") == newPin { return }
+        config.server = server; config.serverPin = newPin
         try write(config)
     }
     static func photosAsJPG() -> Bool { ((try? configuration()) ?? nil)?.photosAsJPG ?? true }

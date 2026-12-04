@@ -78,7 +78,7 @@ final class AppUpdater: ObservableObject {
             guard let url = URL(string: text) else { return nil }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             request.setValue("Ahna-\(platformKey)/\(Self.currentVersion)", forHTTPHeaderField: "User-Agent")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await Brand.session.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return try JSONDecoder().decode(AhnaUpdateManifest.self, from: data)
         }
@@ -116,7 +116,7 @@ final class AppUpdater: ObservableObject {
         guard let manifest, let asset = manifest.platforms["mac"] else { return }
         phase = .downloading
         do {
-            let (tmp, response) = try await URLSession.shared.download(from: asset.url)
+            let (tmp, response) = try await Brand.session.download(from: asset.url)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let data = try Data(contentsOf: tmp, options: .mappedIfSafe)
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
