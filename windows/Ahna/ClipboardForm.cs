@@ -588,6 +588,7 @@ internal sealed class ClipboardForm : Form
 				// 이 PC에 연결한 기기: 이 PC의 클립보드 대기열에 넣으면 그 기기가 가져갑니다.
 				server.SendClipboard(text, id);
 			}
+			if (!IsDisposed && Draft() == text) editor.Clear(); // 보낸 뒤 입력칸 비우기(웹 화면·Mac과 같게)
 			SetStatus(name + "에 보냈습니다. 받은 기기의 ‘복사’를 누르세요.", error: false);
 		}
 		catch (Exception ex)
