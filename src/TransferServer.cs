@@ -747,7 +747,8 @@ public sealed class TransferServer : IAsyncDisposable
             nearby.OpenQr(); return Results.Ok();
         });
         MapGuest(app);
-        app.UseDefaultFiles(); app.UseStaticFiles();
+        // 화면 파일은 매번 새로 확인(업데이트 뒤 브라우저가 예전 화면을 보여 주지 않게)
+        app.UseDefaultFiles(); app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = f => f.Context.Response.Headers.CacheControl = "no-cache" });
         await app.StartAsync();
         try { direct = new DirectHost(new Uri(LocalUrl)); direct.Start(); } catch (Exception) { direct = null; }
         bridge=new(new Uri(LocalUrl),Path.Combine(data,"remote-parts"),()=>Settings.RemoteEnabled?new(Settings.RemoteUrl,RemoteKey.Unprotect(Settings.RemoteKeyProtected)):null,computerId:computerId,pairingPin:()=>Pin);
