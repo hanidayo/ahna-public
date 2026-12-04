@@ -97,11 +97,11 @@ internal sealed class NearbyService : TransferServer.INearbyHost, IDisposable
 
 	private readonly SemaphoreSlim gattGate = new SemaphoreSlim(1, 1);
 
-	private readonly HttpClient http = new HttpClient(new SocketsHttpHandler
+	private readonly HttpClient http = new HttpClient(Ahna.Remote.Brand.Handler(new SocketsHttpHandler
 	{
 		UseCookies = false,
 		AllowAutoRedirect = false
-	})
+	}))
 	{
 		Timeout = TimeSpan.FromMinutes(45L)
 	};

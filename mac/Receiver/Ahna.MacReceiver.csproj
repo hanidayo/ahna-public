@@ -12,8 +12,15 @@
     <Compile Include="Program.cs;RemoteKey.cs" />
     <Compile Include="../../src/Models.cs;../../src/TransferServer.cs;../../src/DirectChannel.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../../server/Common/*.cs" Link="Remote/%(Filename)%(Extension)" />
+    <!-- 이 PC를 서버로: Docker 서버판과 같은 서버 코드 -->
+    <Compile Include="../../src/LanServer.cs" Link="Core/LanServer.cs" />
+    <Compile Include="../../server/Server/RelayHost.cs;../../server/Server/Admin.cs;../../server/Server/AdminPage.cs;../../server/Server/Updates.cs" Link="Relay/%(Filename)%(Extension)" />
     <Content Include="../../src/wwwroot/**" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- QR로 연 웹 페이지(앱 없는 상대) — Windows와 같은 파일 -->
     <Content Include="../../windows/wwwroot/guest.html" Link="wwwroot/guest.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 초대 주소 QR (PNG) · MIT -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 </Project>

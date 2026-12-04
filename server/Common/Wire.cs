@@ -26,11 +26,36 @@ public static class Brand
         var p = key.Split('.');
         return p.Length == 3 && p[0] == "ahna" && p[1].Length == 32 && p[2].Length == 64 && p[1].All(Uri.IsHexDigit) && p[2].All(Uri.IsHexDigit);
     }
+    // ── 인증서 지문(pin) ──
+    // PC 서버(이 PC를 서버로)는 같은 네트워크 안에서 자체 서명 인증서를 씁니다. 초대 주소의 ?pin= 값(인증서 SHA-256 앞 16바이트,
+    // base64url 22자)과 같은 인증서만 믿습니다. 공인 인증서(Docker판·Cloudflare)는 지문 없이 평소처럼 확인합니다.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> pins = new();
+    static string pin = "";
+    /// 지금 연결한 서버의 인증서 지문(없으면 빈 문자열). 앱이 저장한 설정에서 채웁니다.
+    public static string Pin { get => pin; set { pin = CleanPin(value); if (pin.Length > 0) pins[pin] = 0; } }
+    public static void TrustPin(string? value) { var p = CleanPin(value); if (p.Length > 0) pins[p] = 0; }
+    public static string CleanPin(string? value) => value is { Length: 22 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? value : "";
+    public static string PinOf(byte[] certificate) => Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(certificate).AsSpan(0, 16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public static bool CheckCertificate(System.Security.Cryptography.X509Certificates.X509Certificate? certificate, System.Net.Security.SslPolicyErrors errors)
+        => errors == System.Net.Security.SslPolicyErrors.None || certificate is not null && !pins.IsEmpty && pins.ContainsKey(PinOf(certificate.GetRawCertData()));
+    /// 아나 서버로 가는 HttpClient: 공인 인증서 또는 저장한 지문과 같은 인증서
+    public static System.Net.Http.SocketsHttpHandler Handler(System.Net.Http.SocketsHttpHandler? handler = null)
+    {
+        handler ??= new System.Net.Http.SocketsHttpHandler();
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, c, _, e) => CheckCertificate(c, e);
+        return handler;
+    }
+    public static void Secure(System.Net.WebSockets.ClientWebSocket socket) => socket.Options.RemoteCertificateValidationCallback = (_, c, _, e) => CheckCertificate(c, e);
+    /// 초대 주소 만들기: https://서버/i/코드[?pin=지문]
+    public static string InviteAddress(string server, string code, string? pinValue = null) => server.TrimEnd('/') + "/i/" + code + (CleanPin(pinValue) is { Length: > 0 } p ? "?pin=" + p : "");
+
     /// 초대 주소 읽기: "https://서버/i/코드" (또는 "https://서버#코드", "https://서버 코드") → 서버 주소와 초대 코드.
     /// 주소 없이 코드만 넣으면 server는 빈 문자열(이미 연결했던 서버에 다시 가입할 때). 형식이 틀리면 false.
-    public static bool TryParseInvite(string input, out string server, out string code)
+    public static bool TryParseInvite(string input, out string server, out string code) => TryParseInvite(input, out server, out code, out _);
+    /// PC 서버의 초대 주소는 끝에 ?pin=인증서지문 이 붙습니다(없으면 빈 문자열).
+    public static bool TryParseInvite(string input, out string server, out string code, out string pinValue)
     {
-        server = ""; code = "";
+        server = ""; code = ""; pinValue = "";
         var text = (input ?? "").Trim();
         if (text.Length == 0) return false;
         var space = text.IndexOfAny(new[] { ' ', '\t', '\n' });
@@ -39,6 +64,8 @@ public static class Brand
         if (!text.Contains("://")) { code = CleanCode(text); return code.Length >= 6; }
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length > 0 || uri.Host.Length == 0) return false;
         server = uri.GetLeftPart(UriPartial.Authority);
+        foreach (var part in uri.Query.TrimStart('?').Split('&'))
+            if (part.StartsWith("pin=", StringComparison.Ordinal)) { pinValue = CleanPin(Uri.UnescapeDataString(part[4..])); if (pinValue.Length == 0) return false; }
         var path = uri.AbsolutePath;
         if (tail.Length > 0) code = CleanCode(tail);
         else if (uri.Fragment.Length > 1) code = CleanCode(Uri.UnescapeDataString(uri.Fragment[1..]));

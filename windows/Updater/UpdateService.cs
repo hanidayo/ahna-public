@@ -36,7 +36,7 @@ public sealed class UpdateService : IDisposable
     static readonly Uri ManifestUri = new(Ahna.Remote.Brand.UpdateManifest);
     static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
-    readonly HttpClient http = new(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5 })
+    readonly HttpClient http = new(Ahna.Remote.Brand.Handler(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5 }))
     { Timeout = TimeSpan.FromMinutes(20) };
     readonly SemaphoreSlim gate = new(1, 1);
     System.Threading.Timer? timer;

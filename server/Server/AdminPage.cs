@@ -1,3 +1,5 @@
+
+namespace Ahna.Relay;
 // 관리자 페이지 화면. 데이터는 /_ahna/admin/api/* 에서 받아 그립니다.
 static class AdminPage
 {
@@ -32,7 +34,7 @@ input[type=password],input[type=number],input[type=text]{font:inherit;padding:8p
 <header><h1>아나 관리</h1><span class="sp"></span><button id="refresh">새로고침</button><button id="logout">로그아웃</button></header>
 <div class="card"><h2>초대 주소</h2><p class="muted" style="margin-top:0">지인에게 이 주소를 보내세요. 앱 첫 화면에 붙여 넣으면 이 서버에 연결됩니다. 브라우저로 열면 앱 내려받기 링크도 보입니다.</p>
 <div class="row"><code id="invite" style="font-size:15px;word-break:break-all"></code><button id="copyInvite">복사</button></div></div>
-<div class="card"><h2>앱 업데이트</h2><p class="muted" style="margin-top:0">서버가 1시간마다 GitHub에서 새 버전을 확인해 받아 두고, 배포하면 연결된 기기에 알림을 보냅니다. 앱은 이 서버에서 내려받되 GitHub 공식 파일과 같은지(SHA-256) 확인한 뒤 설치합니다.</p>
+<div class="card" id="updCard"><h2>앱 업데이트</h2><p class="muted" style="margin-top:0">서버가 1시간마다 GitHub에서 새 버전을 확인해 받아 두고, 배포하면 연결된 기기에 알림을 보냅니다. 앱은 이 서버에서 내려받되 GitHub 공식 파일과 같은지(SHA-256) 확인한 뒤 설치합니다.</p>
 <div id="upd" class="use" style="margin-bottom:10px"></div>
 <div class="row"><label><input id="updAuto" type="checkbox"> 새 버전이 나오면 자동으로 배포</label><button id="updCheck">지금 확인</button><button id="updPublish" class="primary" hidden>지금 배포</button></div></div>
 <div class="card"><h2>전체 사용량</h2>
@@ -72,6 +74,7 @@ function render(){
   const u=state.update||{},waiting=u.mirrored&&u.mirrored!==u.published;
   $('#upd').innerHTML=`<span>배포한 버전 <b>${u.published?'v'+esc(u.published):'없음'}</b></span><span>GitHub 최신 <b>${u.latest?'v'+esc(u.latest):'-'}</b></span>${waiting?`<span>받아 둔 버전 <b>v${esc(u.mirrored)}</b> · 배포 대기</span>`:''}<span class="muted">${u.checked?'확인 '+ago(u.checked):'아직 확인 전'}${u.error?' · '+esc(u.error):''}</span>`;
   $('#updAuto').checked=!!u.auto;$('#updPublish').hidden=!waiting;
+  $('#updCard').hidden=u.check===false;
   $('#limit').value=state.limitGB;$('#enforce').checked=state.enforce;
   const limit=state.limitGB*1073741824;
   $('#count').textContent=state.devices.length+'대 · 온라인 '+state.devices.filter(d=>d.online).length+'대';
@@ -104,7 +107,8 @@ $('#updAuto').onchange=()=>upd({action:'auto',auto:$('#updAuto').checked},'저�
 $('#refresh').onclick=load;
 $('#logout').onclick=async()=>{try{await api('/logout',{})}catch{}show(false)};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginMsg').textContent='';try{await api('/login',{password:$('#pw').value});$('#pw').value='';await load()}catch(err){$('#loginMsg').textContent=err.message;$('#loginMsg').className='err'}};
-(async()=>{try{state=await api('/api/state');show(true);render()}catch{show(false)}})();
+// PC 서버(이 PC를 서버로): 앱이 연 주소 끝의 #k=비밀번호로 바로 로그인합니다(주소창에서 지움).
+(async()=>{const k=new URLSearchParams(location.hash.slice(1)).get('k');if(k){history.replaceState(null,'',location.pathname);try{await api('/login',{password:k})}catch{}}try{state=await api('/api/state');show(true);render()}catch{show(false)}})();
 setInterval(()=>{if(!$('#app').hidden&&document.visibilityState==='visible')load()},15000);
 </script></body></html>
 """.Replace("__NONCE__", nonce);

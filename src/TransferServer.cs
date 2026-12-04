@@ -30,6 +30,8 @@ public sealed class TransferServer : IAsyncDisposable
     // 같은 네트워크면 서버를 거치지 않고 바로 받기 (DirectChannel.cs)
     DirectHost? direct;
     public string RemoteStatus => bridge?.Status ?? "서버 연결 꺼짐";
+    // 이 PC를 서버로 (LanServer.cs): 같은 네트워크 안에서 이 PC가 아나 서버가 됩니다.
+    public LanServer Lan { get; }
     public Preferences Settings { get; private set; }
     // 이 컴퓨터 주인 화면의 비밀값. 업데이트로 다시 시작해도 열려 있던 아나 창이 그대로 쓰도록 저장해 둡니다.
     public string OwnerSecret { get; private set; } = Util.Token();
@@ -109,6 +111,8 @@ public sealed class TransferServer : IAsyncDisposable
         // 공개판 아나: 서버 주소는 처음 넣은 초대 주소에서 저장해 둔 값입니다(빌드에는 없음).
         Settings.RemoteUrl = (Settings.RemoteUrl ?? "").Trim().TrimEnd('/');
         Ahna.Remote.Brand.Server = Settings.RemoteUrl;
+        Ahna.Remote.Brand.Pin = Settings.RemotePin ?? "";
+        Lan = new LanServer(data);
         Settings.RemoteEnabled = !string.IsNullOrEmpty(Settings.RemoteKeyProtected) && Settings.RemoteUrl.Length > 0;
         if(history.Count>20) history.RemoveRange(20,history.Count-20);
         // Only our own transient folder is cleaned, never the receive directory.
@@ -119,7 +123,7 @@ public sealed class TransferServer : IAsyncDisposable
     // 아나 server sign-up: POST {server}/_ahna/join {invite, computer} → {token}
     public async Task<string> JoinServer(string server, string invite, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        using var http = new HttpClient(Ahna.Remote.Brand.Handler()) { Timeout = TimeSpan.FromSeconds(20) };
         HttpResponseMessage response;
         try { response = await http.PostAsync(server.TrimEnd('/') + "/_ahna/join", new StringContent(JsonSerializer.Serialize(new { invite, computer = computerId, name = GuestOwnerName, platform = PlatformName }), Encoding.UTF8, "application/json"), ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { throw new ArgumentException("서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요."); }
@@ -134,6 +138,84 @@ public sealed class TransferServer : IAsyncDisposable
             if (!Ahna.Remote.Brand.IsMemberToken(token)) throw new ArgumentException("서버 응답이 올바르지 않습니다.");
             return token;
         }
+    }
+    /// 초대 주소(https://서버/i/코드[?pin=지문])로 가입 → (서버 주소, 이 기기 토큰, 인증서 지문)
+    public async Task<(string Url, string Token, string Pin)> JoinInvite(string input, CancellationToken ct)
+    {
+        if (!Ahna.Remote.Brand.TryParseInvite(input, out var inviteServer, out var inviteCode, out var invitePin)) throw new ArgumentException("초대 주소가 올바르지 않습니다. 서버 관리자에게 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요.");
+        var url = (Settings.RemoteUrl ?? "").Trim().TrimEnd('/');
+        var pin = Settings.RemotePin ?? "";
+        if (inviteServer.Length > 0) { url = inviteServer; pin = invitePin; }
+        if (url.Length == 0) throw new ArgumentException("서버 주소가 없습니다. 초대 코드만이 아니라 초대 주소 전체(https://서버/i/초대코드)를 넣어 주세요.");
+        if (inviteCode.Length == 0) throw new ArgumentException("초대 주소에 초대 코드가 없습니다. 서버 관리자에게 받은 주소를 그대로 넣어 주세요.");
+        if (Lan.Enabled) throw new ArgumentException("이 PC를 서버로 쓰는 중입니다. 다른 서버에 연결하려면 먼저 ‘이 PC를 서버로’를 끄세요.");
+        Ahna.Remote.Brand.TrustPin(pin);
+        return (url, await JoinServer(url, inviteCode, ct), pin);
+    }
+    // ── 이 PC를 서버로 ──
+    /// 켜기: 이 PC에서 서버를 열고, 이 PC도 그 서버에 가입합니다(전에 연결한 서버는 기억했다가 끌 때 되돌림).
+    public async Task SetLanServer(bool on)
+    {
+        if (on)
+        {
+            await Lan.EnableAsync(Settings.RemoteUrl, Settings.RemoteKeyProtected, Settings.RemotePin);
+            await JoinLan();
+        }
+        else
+        {
+            var (url, key, pin) = Lan.Previous;
+            await Lan.DisableAsync();
+            var s = Settings;
+            SaveSettings(new Preferences { SavePath = s.SavePath, Notifications = s.Notifications, RecipientSavedNotifications = s.RecipientSavedNotifications, RemoteUrl = url ?? "", RemoteKeyProtected = key ?? "", RemotePin = pin ?? "" });
+        }
+    }
+    async Task JoinLan()
+    {
+        var address = LanServer.Address() ?? throw new ArgumentException("이 PC가 연결된 네트워크(와이파이·공유기)를 찾지 못했습니다. 네트워크 연결을 확인하세요.");
+        Ahna.Remote.Brand.TrustPin(Lan.Pin);
+        var token = await JoinServer(address, Lan.Invite, CancellationToken.None);
+        var s = Settings;
+        SaveSettings(new Preferences { SavePath = s.SavePath, Notifications = s.Notifications, RecipientSavedNotifications = s.RecipientSavedNotifications, RemoteUrl = address, RemoteKeyProtected = RemoteKey.Protect(token), RemotePin = Lan.Pin });
+    }
+    /// 앱이 켜질 때와 1분마다: 켜 둔 PC 서버를 열고, 이 PC의 IP가 바뀌었으면 새 주소로 다시 연결합니다.
+    async Task KeepLan()
+    {
+        while (disposed == 0)
+        {
+            try
+            {
+                if (Lan.Enabled)
+                {
+                    if (!Lan.Running) await Lan.ResumeAsync();
+                    var address = LanServer.Address();
+                    if (Lan.Running && address is not null && (!string.Equals(Settings.RemoteUrl, address, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(Settings.RemoteKeyProtected) || Settings.RemotePin != Lan.Pin)) await JoinLan();
+                }
+            }
+            catch { }
+            await Task.Delay(TimeSpan.FromMinutes(1));
+        }
+    }
+    public object LanSnapshot() => new
+    {
+        enabled = Lan.Enabled, running = Lan.Running, error = Lan.Error,
+        address = Lan.Running ? LanServer.Address() : null,
+        invite = Lan.Running ? Lan.InviteUrl : null,
+        qr = Lan.Running && Lan.InviteUrl is { } invite ? QrDataUrl(invite) : null,
+        admin = Lan.AdminUrl,
+        joined = Lan.Running && string.Equals(Settings.RemoteUrl, LanServer.Address(), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(Settings.RemoteKeyProtected)
+    };
+    /// 초대 주소 QR (PNG data URL)
+    static (string Text, string Url) qrCache = ("", "");
+    public static string QrDataUrl(string text)
+    {
+        var cached = qrCache; if (cached.Text == text) return cached.Url;
+        var url = MakeQr(text); qrCache = (text, url); return url;
+    }
+    static string MakeQr(string text)
+    {
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var code = generator.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M);
+        return "data:image/png;base64," + Convert.ToBase64String(new QRCoder.PngByteQRCode(code).GetGraphic(8));
     }
     /// 서버에서 초기화·차단되면 연결 키를 지워, 초대 코드를 다시 입력하는 화면이 나오게 합니다.
     void ForgetServer()
@@ -181,7 +263,7 @@ public sealed class TransferServer : IAsyncDisposable
         try
         {
             using var request = NoticeRequest(HttpMethod.Get, "/_ahna/notices"); if (request is null) return;
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            using var http = new HttpClient(Ahna.Remote.Brand.Handler()) { Timeout = TimeSpan.FromSeconds(20) };
             using var response = await http.SendAsync(request);
             if (!response.IsSuccessStatusCode) return;
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -207,7 +289,7 @@ public sealed class TransferServer : IAsyncDisposable
         lock (noticeGate) { var st = NoticeStore(); if (!serverNotices.Any(n => n.Id == id) || st.Read.ContainsKey(id)) return; st.Read[id] = DateTimeOffset.UtcNow; SaveNoticeStore(); }
         _ = Task.Run(async () =>
         {
-            try { using var request = NoticeRequest(HttpMethod.Post, "/_ahna/notices/" + Uri.EscapeDataString(id) + "/read"); if (request is null) return; using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) }; using var response = await http.SendAsync(request); }
+            try { using var request = NoticeRequest(HttpMethod.Post, "/_ahna/notices/" + Uri.EscapeDataString(id) + "/read"); if (request is null) return; using var http = new HttpClient(Ahna.Remote.Brand.Handler()) { Timeout = TimeSpan.FromSeconds(20) }; using var response = await http.SendAsync(request); }
             catch { }
         });
     }
@@ -217,13 +299,17 @@ public sealed class TransferServer : IAsyncDisposable
     public HistoryItem[] HistorySnapshot() { lock(gate) return history.Take(20).ToArray(); }
     public void SaveSettings(Preferences settings)
     {
+        // 지문을 따로 주지 않았으면: 같은 서버면 지금 지문 그대로, 다른 서버면 없음(공인 인증서)
+        settings.RemotePin ??= string.Equals((settings.RemoteUrl ?? "").Trim().TrimEnd('/'), (Settings?.RemoteUrl ?? "").Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase) ? Settings?.RemotePin ?? "" : "";
+        settings.RemotePin = Ahna.Remote.Brand.CleanPin(settings.RemotePin);
+        Ahna.Remote.Brand.TrustPin(settings.RemotePin);
         settings.RemoteEnabled = !string.IsNullOrEmpty(settings.RemoteKeyProtected);
         if(settings.RemoteEnabled)Ahna.Remote.RemoteBridge.Validate(new(settings.RemoteUrl,RemoteKey.Unprotect(settings.RemoteKeyProtected)));
         if(!Path.IsPathFullyQualified(settings.SavePath))throw new ArgumentException("저장 폴더는 전체 경로로 지정하세요. ‘저장 폴더 선택’을 이용하면 편리합니다.");
         var path = Path.GetFullPath(settings.SavePath);
         Util.NoLinks(path); Directory.CreateDirectory(path); Util.NoLinks(path);
         using(var writable=new FileStream(Path.Combine(path,".ahna-write-test-"+Guid.NewGuid().ToString("N")),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){}
-        lock (gate) { settings.SavePath = path; Util.SaveJson(Path.Combine(data, "settings.json"), settings); Settings = settings; Ahna.Remote.Brand.Server = (settings.RemoteUrl ?? "").Trim().TrimEnd('/'); }
+        lock (gate) { settings.SavePath = path; Util.SaveJson(Path.Combine(data, "settings.json"), settings); Settings = settings; Ahna.Remote.Brand.Server = (settings.RemoteUrl ?? "").Trim().TrimEnd('/'); Ahna.Remote.Brand.Pin = settings.RemotePin; }
         bridge?.Reload();
     }
     /// 전송 기록에 보일 글자 미리보기(한 줄, 앞 80자)
@@ -396,22 +482,18 @@ public sealed class TransferServer : IAsyncDisposable
             {
                 var key = (input.NasKey ?? "").Trim();
                 var remoteUrl = (Settings.RemoteUrl ?? "").Trim().TrimEnd('/');
+                string? remotePin = null;
                 // 공개판 아나: 칸에는 초대 주소(https://서버/i/코드)를 넣습니다. 서버가 이 컴퓨터의 연결 토큰을 돌려줍니다.
                 if (key.Length > 0 && !Ahna.Remote.Brand.IsMemberToken(key))
-                {
-                    if (!Ahna.Remote.Brand.TryParseInvite(key, out var inviteServer, out var inviteCode)) throw new ArgumentException("초대 주소가 올바르지 않습니다. 서버 관리자에게 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요.");
-                    if (inviteServer.Length > 0) remoteUrl = inviteServer;
-                    if (remoteUrl.Length == 0) throw new ArgumentException("서버 주소가 없습니다. 초대 코드만이 아니라 초대 주소 전체(https://서버/i/초대코드)를 넣어 주세요.");
-                    if (inviteCode.Length == 0) throw new ArgumentException("초대 주소에 초대 코드가 없습니다. 서버 관리자에게 받은 주소를 그대로 넣어 주세요.");
-                    key = await JoinServer(remoteUrl, inviteCode, c.RequestAborted);
-                }
+                    (remoteUrl, key, remotePin) = await JoinInvite(key, c.RequestAborted);
                 SaveSettings(new Preferences
                 {
                     SavePath = string.IsNullOrWhiteSpace(input.SavePath) ? Settings.SavePath : input.SavePath.Trim(),
                     Notifications = input.Notifications,
                     RecipientSavedNotifications = input.RecipientSavedNotifications,
                     RemoteUrl = remoteUrl,
-                    RemoteKeyProtected = key.Length > 0 ? RemoteKey.Protect(key) : Settings.RemoteKeyProtected
+                    RemoteKeyProtected = key.Length > 0 ? RemoteKey.Protect(key) : Settings.RemoteKeyProtected,
+                    RemotePin = remotePin
                 });
                 if (IntegrationsWrite is not null && input.Startup is bool startup && input.ExplorerMenu is bool explorerMenu)
                     IntegrationsWrite(new IntegrationState(startup, explorerMenu));
@@ -421,6 +503,25 @@ public sealed class TransferServer : IAsyncDisposable
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
             }
             return Results.Json(OptionsSnapshot());
+        });
+        // 이 PC를 서버로: {enabled:true|false} 켜기·끄기 · {action:"invite"} 초대 코드 새로 만들기
+        app.MapGet("/api/admin/lan", (HttpContext c) => Authenticate(c)?.Owner != true ? Results.Unauthorized() : Results.Json(LanSnapshot()));
+        app.MapPost("/api/admin/lan", async (HttpContext c) =>
+        {
+            if (Authenticate(c)?.Owner != true) return Results.Unauthorized();
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(c.Request.Body, cancellationToken: c.RequestAborted);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False) await SetLanServer(enabled.GetBoolean());
+                else if (root.TryGetProperty("action", out var action) && action.GetString() == "invite") await Lan.NewInviteAsync();
+                else return Results.BadRequest();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: 400);
+            }
+            return Results.Json(LanSnapshot());
         });
         app.MapPost("/api/admin/pick-folder", async (HttpContext c) =>
         {
@@ -652,10 +753,12 @@ public sealed class TransferServer : IAsyncDisposable
         bridge=new(new Uri(LocalUrl),Path.Combine(data,"remote-parts"),()=>Settings.RemoteEnabled?new(Settings.RemoteUrl,RemoteKey.Unprotect(Settings.RemoteKeyProtected)):null,computerId:computerId,pairingPin:()=>Pin);
         bridge.DeviceName=()=>GuestOwnerName; bridge.Platform=PlatformName;
         bridge.Connected+=()=>{_=RefreshAnnouncements();};
+        _=Task.Run(KeepLan);
         bridge.Notice+=(action,text)=>
         {
             if(action=="notices"){_=RefreshAnnouncements();return;}
             if(action is "rejoin" or "blocked")ForgetServer();
+            if(action=="rejoin"&&Lan.Running)_=JoinLan().ContinueWith(_=>{},TaskScheduler.Default);
             try { ServerNotice?.Invoke(action, text); } catch { }
         };
     }
@@ -701,6 +804,7 @@ public sealed class TransferServer : IAsyncDisposable
             remoteKeySaved = !string.IsNullOrEmpty(s.RemoteKeyProtected),
             ahna = Ahna.Remote.Brand.Ahna,
             remoteEnabled = s.RemoteEnabled,
+            lanServer = Lan.Enabled,
             remoteStatus = RemoteStatus,
             integrationsAvailable = integrations is not null,
             startup = integrations?.Startup ?? false,
@@ -960,7 +1064,7 @@ public sealed class TransferServer : IAsyncDisposable
         return text.Length == 32 && text.All(char.IsAsciiHexDigit) ? text.ToLowerInvariant() : "";
     }
     public (string Id, string Name)[] Nearby() => sessions.Values.Where(d => IsReceiving(d,DateTimeOffset.UtcNow)).DistinctBy(d => d.Id).Select(d => (d.Id, d.Name)).ToArray();
-    public async ValueTask DisposeAsync() { if(Interlocked.Exchange(ref disposed,1)!=0)return;foreach(var t in tickets.Values)EndTicket(t,"expired");SaveNativeSessions();if(bridge is not null){await bridge.DisposeAsync();bridge=null;}if(direct is not null){await direct.DisposeAsync();direct=null;}if (app is not null) { var current = app; app = null; await current.StopAsync(); await current.DisposeAsync(); } }
+    public async ValueTask DisposeAsync() { if(Interlocked.Exchange(ref disposed,1)!=0)return;foreach(var t in tickets.Values)EndTicket(t,"expired");SaveNativeSessions();if(bridge is not null){await bridge.DisposeAsync();bridge=null;}if(direct is not null){await direct.DisposeAsync();direct=null;}try{await Lan.DisposeAsync();}catch{}if (app is not null) { var current = app; app = null; await current.StopAsync(); await current.DisposeAsync(); } }
     // ---- Guest tickets (1.2) ----------------------------------------------------------------------------------
     // A ticket is a one-time permission for a device that is not paired: "send" gives it the chosen files,
     // "receive" lets it upload after the owner accepts. Tickets live in memory, expire after 10 minutes and are

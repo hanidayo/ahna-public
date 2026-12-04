@@ -30,5 +30,9 @@
     <!-- GitHub 자동 업데이트 (Updater/UpdateService.cs는 기본 규칙으로 함께 컴파일됩니다) -->
     <EmbeddedResource Include="Updater/apply-update.ps1" LogicalName="Ahna.Update.apply-update.ps1" />
     <None Remove="package/**" />
+    <!-- 서버와 통신(RemoteBridge·Wire)과 PC 서버(이 PC를 서버로): Docker 서버판과 같은 코드 -->
+    <Compile Include="../server/Common/*.cs" Link="Remote/%(Filename)%(Extension)" />
+    <Compile Include="../server/Server/RelayHost.cs;../server/Server/Admin.cs;../server/Server/AdminPage.cs;../server/Server/Updates.cs" Link="Relay/%(Filename)%(Extension)" />
+    <Compile Include="../src/LanServer.cs" Link="Ahna/LanServer.cs" />
     <Compile Remove="package/**" />
   </ItemGroup></Project>

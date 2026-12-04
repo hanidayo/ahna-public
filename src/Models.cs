@@ -20,6 +20,8 @@ public sealed class Preferences
     public bool RemoteEnabled { get; set; }
     public string RemoteUrl { get; set; } = "";
     public string RemoteKeyProtected { get; set; } = "";
+    /// PC 서버(자체 서명 인증서)의 지문. 공인 인증서 서버면 빈 문자열. null이면 저장할 때 지금 값을 그대로 둡니다.
+    public string? RemotePin { get; set; }
 }
 public sealed class Device(string id, string name, bool owner)
 {

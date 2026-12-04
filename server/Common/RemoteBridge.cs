@@ -73,7 +73,7 @@ public sealed class RemoteBridge : IAsyncDisposable
     async Task Connect(Uri endpoint,string key,CancellationToken ct)
     {
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var control=new ClientWebSocket();control.Options.SetRequestHeader("Authorization","Bearer "+key);control.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
+        using var control=new ClientWebSocket();Brand.Secure(control);control.Options.SetRequestHeader("Authorization","Bearer "+key);control.Options.KeepAliveInterval=TimeSpan.FromSeconds(15);
         control.Options.SetRequestHeader("X-Ahna-Computer",computerId);
         control.Options.SetRequestHeader("X-Ahna-Features","notice,notices");
         if(DeviceName is not null)control.Options.SetRequestHeader("X-Ahna-Name",Uri.EscapeDataString(DeviceName()));
@@ -102,7 +102,7 @@ public sealed class RemoteBridge : IAsyncDisposable
     async Task Handle(Uri endpoint,string key,string id,CancellationToken ct)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromMinutes(45));ct=timeout.Token;
-        using var ws=new ClientWebSocket();ws.Options.SetRequestHeader("Authorization","Bearer "+key);
+        using var ws=new ClientWebSocket();Brand.Secure(ws);ws.Options.SetRequestHeader("Authorization","Bearer "+key);
         string? temporary=null;bool held=false;
         try
         {

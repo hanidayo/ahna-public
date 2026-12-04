@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Ahna;
 using Ahna.Remote;
@@ -22,7 +22,7 @@ try
     server.SaveSettings(new(){SavePath=boot.SavePath,Notifications=previous.Notifications,RecipientSavedNotifications=previous.RecipientSavedNotifications,RemoteEnabled=previous.RemoteEnabled,RemoteUrl=previous.RemoteUrl,RemoteKeyProtected=previous.RemoteKeyProtected});
     await server.StartAsync(Path.Combine(AppContext.BaseDirectory,"wwwroot"));
     server.Received+=text=>{_ = Emit(new{type="received",message=text});};
-    async Task Status()=>await Emit(new{type="status",pin=server.Pin,addresses=server.Addresses,hostName=Environment.MachineName,savePath=server.Settings.SavePath,remoteStatus=server.RemoteStatus,remoteEnabled=server.Settings.RemoteEnabled,remoteUrl=server.Settings.RemoteUrl,joined=!string.IsNullOrEmpty(server.Settings.RemoteKeyProtected),memberToken=MemberToken(),
+    async Task Status()=>await Emit(new{type="status",pin=server.Pin,addresses=server.Addresses,hostName=Environment.MachineName,savePath=server.Settings.SavePath,remoteStatus=server.RemoteStatus,remoteEnabled=server.Settings.RemoteEnabled,remoteUrl=server.Settings.RemoteUrl,remotePin=server.Settings.RemotePin??"",lan=server.LanSnapshot(),joined=!string.IsNullOrEmpty(server.Settings.RemoteKeyProtected),memberToken=MemberToken(),
         history=server.HistorySnapshot(),clipboardSupported=true,devices=server.Nearby().Select(x=>new{id=x.Id,name=x.Name}),
         computerID=server.ComputerId,peers=server.Peers().Select(x=>new{id=x.Id,name=x.Name,computerID=x.ComputerId,online=x.Online}),clipboard=server.ClipboardInbox().Select(x=>new{x.Id,x.Sender,x.Bytes,x.Created}),
         announcements=server.Announcements().Select(a=>new{id=a.Id,text=a.Text,created=a.Created.ToUnixTimeSeconds(),read=a.Read})});
@@ -99,24 +99,25 @@ try
                     server.AnswerGuest(command.GetProperty("token").GetString()??"",command.TryGetProperty("accept",out var acceptValue)&&acceptValue.ValueKind==JsonValueKind.True);break;
                 case "configure":
                     var settings=command.Deserialize<Configuration>(Util.Json)??throw new ArgumentException("Invalid settings");
-                    // 공개판 아나: 칸에는 초대 주소(https://서버/i/코드)가 옵니다 → 서버 주소를 저장하고 이 Mac 전용 토큰으로 바꿔 저장
+                    // 공개판 아나: 칸에는 초대 주소(https://서버/i/코드[?pin=])가 옵니다 → 서버 주소를 저장하고 이 Mac 전용 토큰으로 바꿔 저장
                     var input=(settings.RemoteKey??"").Trim();
                     var remoteUrl=(server.Settings.RemoteUrl??"").Trim().TrimEnd('/');
-                    if(input.Length>0&&!Brand.IsMemberToken(input))
-                    {
-                        if(!Brand.TryParseInvite(input,out var inviteServer,out var inviteCode))throw new ArgumentException("초대 주소가 올바르지 않습니다. 서버 관리자에게 받은 https://서버/i/초대코드 주소를 그대로 붙여 넣으세요.");
-                        if(inviteServer.Length>0)remoteUrl=inviteServer;
-                        if(remoteUrl.Length==0)throw new ArgumentException("서버 주소가 없습니다. 초대 코드만이 아니라 초대 주소 전체(https://서버/i/초대코드)를 넣어 주세요.");
-                        if(inviteCode.Length==0)throw new ArgumentException("초대 주소에 초대 코드가 없습니다. 서버 관리자에게 받은 주소를 그대로 넣어 주세요.");
-                        input=await server.JoinServer(remoteUrl,inviteCode,CancellationToken.None);
-                    }
+                    string? remotePin=null;
+                    if(input.Length>0&&!Brand.IsMemberToken(input))(remoteUrl,input,remotePin)=await server.JoinInvite(input,CancellationToken.None);
                     var key=input.Length==0?server.Settings.RemoteKeyProtected:RemoteKey.Protect(input);
-                    server.SaveSettings(new(){SavePath=settings.SavePath,Notifications=true,RecipientSavedNotifications=server.Settings.RecipientSavedNotifications,RemoteEnabled=settings.RemoteEnabled,RemoteUrl=remoteUrl,RemoteKeyProtected=key});
+                    server.SaveSettings(new(){SavePath=settings.SavePath,Notifications=true,RecipientSavedNotifications=server.Settings.RecipientSavedNotifications,RemoteEnabled=settings.RemoteEnabled,RemoteUrl=remoteUrl,RemoteKeyProtected=key,RemotePin=remotePin});
+                    await Emit(new{type="saved"});await Status();break;
+                // 이 Mac을 서버로 (같은 네트워크): lanSet {enabled} · lanInvite (초대 코드 새로)
+                case "lanSet":
+                    await server.SetLanServer(command.GetProperty("enabled").GetBoolean());
+                    await Emit(new{type="saved"});await Status();break;
+                case "lanInvite":
+                    await server.Lan.NewInviteAsync();
                     await Emit(new{type="saved"});await Status();break;
                 default:throw new ArgumentException("Unknown command");
             }
         }
-        catch(Exception error){await Emit(new{type="error",requestID,message=commandName is "reverseOffer" or "reverseComplete"?"기기 연결 정보를 준비하지 못했습니다.":commandName is "clipboardSend" or "clipboardRead" or "filesSend" or "ticketCreate"?(error is ArgumentException?error.Message:"전송 요청을 완료하지 못했습니다. 파일 접근과 연결을 확인하고 다시 시도하세요."):(error is ArgumentException&&commandName=="configure"?error.Message:"옵션을 저장하지 못했습니다. 폴더 접근 권한과 인터넷 연결을 확인하세요.")});}
+        catch(Exception error){await Emit(new{type="error",requestID,message=commandName is "reverseOffer" or "reverseComplete"?"기기 연결 정보를 준비하지 못했습니다.":commandName is "clipboardSend" or "clipboardRead" or "filesSend" or "ticketCreate"?(error is ArgumentException?error.Message:"전송 요청을 완료하지 못했습니다. 파일 접근과 연결을 확인하고 다시 시도하세요."):(error is ArgumentException&&commandName=="configure"||error is ArgumentException or InvalidOperationException&&commandName is "lanSet" or "lanInvite"?error.Message:"옵션을 저장하지 못했습니다. 폴더 접근 권한과 인터넷 연결을 확인하세요.")});}
     }
     return 0;
 }

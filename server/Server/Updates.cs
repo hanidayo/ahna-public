@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ahna.Remote;
 
+namespace Ahna.Relay;
+
 // 앱 업데이트 받아 두기: GitHub Releases(latest.json)를 1시간마다 확인하고, 새 버전이 있으면 앱 파일을 이 서버(/data/updates)에
 // 받아 둡니다(SHA-256 확인). 자동 배포가 켜져 있으면 바로 이 서버의 latest.json을 바꾸고, 연결된 기기에 "update" 알림을 보냅니다.
 // 앱은 이 서버의 latest.json을 보고 이 서버에서 파일을 받되, 같은 버전의 GitHub latest.json과 SHA-256이 같은지 확인합니다
@@ -25,6 +27,7 @@ sealed class UpdateState
 sealed partial class UpdateMirror
 {
     readonly string root, statePath, source, origin;
+    readonly bool check;
     readonly HttpClient http = new(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 6 }) { Timeout = TimeSpan.FromMinutes(30) };
     readonly SemaphoreSlim gate = new(1, 1);
     readonly object stateGate = new();
@@ -37,18 +40,18 @@ sealed partial class UpdateMirror
     public static bool IsVersion(string? v) => v is not null && VersionPattern().IsMatch(v);
     public static bool IsName(string? n) => n is not null && NamePattern().IsMatch(n) && !n.Contains("..");
 
-    public UpdateMirror(string dataRoot, string publicOrigin)
+    public UpdateMirror(string dataRoot, string publicOrigin, bool check = true, string? updateSource = null, bool? auto = null, CancellationToken stopping = default)
     {
-        root = Path.Combine(dataRoot, "updates"); statePath = Path.Combine(root, "state.json"); origin = publicOrigin;
-        source = (Environment.GetEnvironmentVariable("AHNA_UPDATE_SOURCE") ?? $"https://github.com/{Brand.UpdateRepo}/releases").TrimEnd('/');
+        root = Path.Combine(dataRoot, "updates"); statePath = Path.Combine(root, "state.json"); origin = publicOrigin; this.check = check;
+        source = (updateSource ?? $"https://github.com/{Brand.UpdateRepo}/releases").TrimEnd('/');
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Ahna-Server");
         try { state = File.Exists(statePath) ? JsonSerializer.Deserialize<UpdateState>(File.ReadAllText(statePath)) ?? new() : new(); } catch { state = new(); }
-        if (state.Checked is null && Environment.GetEnvironmentVariable("AHNA_UPDATE_AUTO") is { Length: > 0 } auto) state.Auto = auto is not ("0" or "false" or "off" or "no");
-        if (Environment.GetEnvironmentVariable("AHNA_UPDATE_CHECK") != "off")
-            _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(20)); while (true) { await Check(); await Task.Delay(TimeSpan.FromHours(1)); } });
+        if (state.Checked is null && auto is bool on) state.Auto = on;
+        if (check)
+            _ = Task.Run(async () => { try { await Task.Delay(TimeSpan.FromSeconds(20), stopping); while (!stopping.IsCancellationRequested) { await Check(); await Task.Delay(TimeSpan.FromHours(1), stopping); } } catch (OperationCanceledException) { } });
     }
 
-    public object Snapshot() { lock (stateGate) return new { auto = state.Auto, published = state.Published, mirrored = state.Mirrored, latest = state.Latest, @checked = state.Checked, error = state.Error, files = true }; }
+    public object Snapshot() { lock (stateGate) return new { auto = state.Auto, published = state.Published, mirrored = state.Mirrored, latest = state.Latest, @checked = state.Checked, error = state.Error, files = true, check }; }
     void Save() { lock (stateGate) { Directory.CreateDirectory(root); var part = statePath + ".part"; File.WriteAllText(part, JsonSerializer.Serialize(state)); File.Move(part, statePath, true); } }
     public void SetAuto(bool auto) { lock (stateGate) state.Auto = auto; Save(); if (auto) _ = Task.Run(Check); }
 
@@ -71,13 +74,27 @@ sealed partial class UpdateMirror
             var version = manifest["version"]?.GetValue<string>();
             if (!IsVersion(version)) throw new InvalidDataException("업데이트 버전 형식이 올바르지 않습니다.");
             lock (stateGate) { state.Latest = version; state.Checked = DateTimeOffset.UtcNow; state.Error = null; }
-            if (Newer(version!, state.Mirrored)) await Mirror(version!, manifest);
-            bool publish; lock (stateGate) publish = state.Auto && state.Mirrored is not null && Newer(state.Mirrored, state.Published);
+            // 같은 버전을 다시 올렸으면(파일이 바뀜) 다시 받아 둡니다. 이미 배포한 버전이면 다시 배포합니다.
+            var changed = version == state.Mirrored && Changed(version!, manifest);
+            if (Newer(version!, state.Mirrored) || changed) await Mirror(version!, manifest);
+            bool publish; lock (stateGate) publish = state.Auto && state.Mirrored is not null && (Newer(state.Mirrored, state.Published) || changed && state.Published == version);
             Save();
             if (publish) Publish();
         }
         catch (Exception e) { lock (stateGate) { state.Checked = DateTimeOffset.UtcNow; state.Error = e.Message.Length > 200 ? e.Message[..200] : e.Message; } try { Save(); } catch { } }
         finally { gate.Release(); }
+    }
+
+    /// 받아 둔 같은 버전의 latest.json과 파일(SHA-256·크기)이 다른지
+    bool Changed(string version, JsonObject manifest)
+    {
+        try
+        {
+            var meta = JsonNode.Parse(File.ReadAllText(Path.Combine(root, version, "source.json")))!.AsObject();
+            static string Key(JsonNode? m) => string.Join("|", (m?["platforms"] as JsonObject ?? new JsonObject()).OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value?["sha256"]?.GetValue<string>() + ":" + p.Value?["size"]?.GetValue<long>()));
+            return Key(meta["manifest"]) != Key(manifest);
+        }
+        catch { return true; }
     }
 
     async Task Mirror(string version, JsonObject manifest)
@@ -106,7 +123,7 @@ sealed partial class UpdateMirror
         var name = url.Split('/').Last();
         if (!IsName(name)) throw new InvalidDataException("업데이트 파일 이름이 올바르지 않습니다: " + name);
         var target = Path.Combine(folder, name);
-        if (File.Exists(target) && (size is null || new FileInfo(target).Length == size)) return;
+        if (File.Exists(target) && (size is null || new FileInfo(target).Length == size) && (sha is null || await Same(target, sha))) return;
         var part = target + ".part";
         using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
         {
@@ -123,6 +140,8 @@ sealed partial class UpdateMirror
         }
         File.Move(part, target, true);
     }
+
+    static async Task<bool> Same(string path, string sha) { await using var f = File.OpenRead(path); return Convert.ToHexString(await SHA256.HashDataAsync(f)).Equals(sha, StringComparison.OrdinalIgnoreCase); }
 
     /// 받아 둔 버전을 사용자에게 배포: 이 서버의 latest.json을 이 서버 주소로 바꿔 쓰고 알립니다.
     public bool Publish()

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 
+namespace Ahna.Relay;
+
 // 관리자 페이지(/_ahna/admin)가 쓰는 기기 목록·사용량·설정. /data/admin.json 에 저장합니다.
 // 서버는 기기끼리의 등록(짝 맺기) 정보는 모릅니다. 여기 있는 것은 "서버에 연결한 기기"와 그 기기를 거친 전송량입니다.
 sealed class DeviceRecord

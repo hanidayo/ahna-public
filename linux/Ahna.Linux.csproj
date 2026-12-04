@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- 아나 리눅스판 (SteamOS 데스크톱 모드 등). 개인용 빌드: 릴리스·latest.json에 넣지 않습니다. -->
+  <!-- 아나 리눅스판 (SteamOS 데스크톱 모드 등). 정식 배포(2.0부터): 릴리스에 Ahna-Linux-x64.tar.gz로 올립니다. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
@@ -18,9 +18,16 @@
     <!-- 이 컴퓨터가 추가한 기기(서버 주소 + 상대 6자리 코드)로 보내기: Windows와 같은 코드(화면 없는 부분) -->
     <Compile Include="../windows/Ahna/OutboundDevices.cs" Link="Core/OutboundDevices.cs" />
     <Compile Include="../server/Common/*.cs" Link="Remote/%(Filename)%(Extension)" />
+    <!-- 이 PC를 서버로: Docker 서버판과 같은 서버 코드 -->
+    <Compile Include="../src/LanServer.cs" Link="Core/LanServer.cs" />
+    <Compile Include="../server/Server/RelayHost.cs;../server/Server/Admin.cs;../server/Server/AdminPage.cs;../server/Server/Updates.cs" Link="Relay/%(Filename)%(Extension)" />
     <!-- 화면은 Windows판과 같은 웹 화면을 브라우저로 엽니다 -->
     <Content Include="../windows/wwwroot/**" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../icons/AppIcon.png" Link="ahna.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="install.sh;uninstall.sh" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 초대 주소 QR (PNG) · MIT -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 </Project>

@@ -106,11 +106,11 @@ internal sealed class OutboundDevices : TransferServer.IExternalDevices, IDispos
 
 	private readonly string receivedPath;
 
-	private readonly HttpClient http = new HttpClient(new SocketsHttpHandler
+	private readonly HttpClient http = new HttpClient(Ahna.Remote.Brand.Handler(new SocketsHttpHandler
 	{
 		UseCookies = false,
 		AllowAutoRedirect = false
-	})
+	}))
 	{
 		Timeout = TimeSpan.FromMinutes(45L)
 	};

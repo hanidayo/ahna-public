@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [linux/**, src/**, windows/wwwroot/**, windows/Ahna/OutboundDevices.cs, server/Common/**, .github/workflows/linux.yml]
+    paths: [linux/**, src/**, windows/wwwroot/**, windows/Ahna/OutboundDevices.cs, server/Common/**, server/Server/**, .github/workflows/linux.yml]
 
 permissions:
   contents: write
