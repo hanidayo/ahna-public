@@ -150,6 +150,7 @@ public static class RelayHost
         string Downloads()=>Row("Windows",ReleaseFile("Ahna-Setup.exe"),"내려받아 실행하면 설치됩니다. ‘Windows의 PC 보호’ 창이 뜨면 [추가 정보] → [실행]을 누르세요.")
             +Row("Mac",ReleaseFile("Ahna-Mac.zip"),"압축을 풀고 아나를 응용 프로그램 폴더로 옮기세요. 처음 열 때 경고가 뜨면 시스템 설정 › 개인정보 보호 및 보안 맨 아래의 [그래도 열기]를 누르세요.")
             +Row("Android",ReleaseFile("Ahna-Android.apk"),"APK를 내려받아 설치하세요.")
+            +Row("리눅스 (SteamOS 등)",ReleaseFile("Ahna-Linux-x64.tar.gz"),"압축을 풀고 폴더 안에서 sh install.sh 를 실행하세요.")
             +Row("iPhone · iPad",ReleaseFile("Ahna-iOS.ipa"),"서명 전 IPA 파일 · Feather 등으로 설치")
             +Row("모든 버전 · 변경 내용",Brand.ReleasesPage,"GitHub Releases");
         // 짧은 주소: {서버}/d → 내려받기 화면 {서버}/download (예전 /_ahna/download 도 그대로 열림)

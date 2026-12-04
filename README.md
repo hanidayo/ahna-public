@@ -5,8 +5,9 @@
 
 **한국어** · [English](#english)
 
-Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보드)를 주고받습니다.
+Windows · Mac · 리눅스 · iPhone/iPad · Android 사이에서 파일과 글자(클립보드)를 주고받습니다.
 **내 서버를 하나 만들고**, 지인에게 **초대 주소**를 보내면 됩니다.
+서버가 없으면 **켜 둔 PC 한 대를 서버로** 쓸 수 있습니다(같은 와이파이 안에서).
 
 - 같은 Wi-Fi에서는 서버를 거치지 않고 기기끼리 바로 보냅니다.
 - 밖에서는 내 서버를 거쳐 어디서나 보냅니다(서버는 파일을 저장하지 않고 지나가게만 합니다).
@@ -21,6 +22,7 @@ Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보
 | Mac | [Ahna-Mac.zip](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Mac.zip) | 압축을 풀고 응용 프로그램 폴더로. 처음 열 때 경고 → 시스템 설정 › 개인정보 보호 및 보안 › [그래도 열기] |
 | Android | [Ahna-Android.apk](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Android.apk) | 내려받아 설치 |
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-iOS.ipa) | 서명 전 IPA · [설치 안내](ios/iPhone-설치안내.md) (Feather · Sideloadly) |
+| 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/hanidayo/ahna-public/releases/latest/download/Ahna-Linux-x64.tar.gz) | 압축을 풀고 `sh install.sh` · [안내](linux/먼저읽기.md) |
 
 처음 열면 **초대 주소**를 묻습니다. 서버 관리자에게 받은 `https://서버/i/초대코드` 를 그대로 붙여 넣으세요.
 
@@ -30,6 +32,7 @@ Windows · Mac · iPhone/iPad · Android 사이에서 파일과 글자(클립보
 
 | 방법 | 이런 분께 | 비용 | 안내 |
 |---|---|---|---|
+| **이 PC를 서버로** (2.0) | 집·사무실 같은 와이파이 안에서만 쓰는 분. 설치할 것 없음 | 무료 | [이 PC를 서버로](docs/이-PC를-서버로.md) |
 | **NAS (Docker)** | Synology 등 NAS가 있는 분 | 무료 | [NAS 설치](docs/서버-설치-NAS.md) |
 | **리눅스 (Docker)** | 집 PC·미니 PC·라즈베리 파이·VPS에 리눅스가 있는 분 | 무료 | [리눅스 설치](docs/서버-설치-리눅스.md) |
 | **Cloudflare Tunnel** | 위 두 가지인데 포트포워딩이 안 되거나 하기 싫은 분 | 무료 | [Tunnel 연결](docs/서버-Cloudflare-Tunnel.md) |
@@ -68,6 +71,8 @@ CI가 `scripts/set_repo.py`로 업데이트 주소를 내 저장소로 바꾸므
 | `server/` | Docker 서버(.NET) — 기기 연결 · 중계 · 근처 기기 맡기기 · 관리자 페이지. 이미지 `ghcr.io/hanidayo/ahna-public-server` |
 | `worker/` | Cloudflare 무료 서버(Workers + Durable Object) — Docker 서버와 같은 기능·같은 통신 규칙 |
 | `windows/` | Windows 앱 (.NET, 트레이 + 웹 화면, 설치 파일 하나) |
+| `linux/` | 리눅스 앱 (.NET, Windows와 같은 웹 화면) |
+| `src/LanServer.cs` | 이 PC를 서버로 — Docker 서버와 같은 서버 코드(`server/Server/RelayHost.cs`)를 앱 안에서 엽니다 |
 | `mac/` | Mac 앱 (SwiftUI + .NET 수신 구성요소) |
 | `ios/` | iPhone · iPad 앱 + 공유 확장 |
 | `android/` | Android 앱 |
@@ -77,8 +82,8 @@ CI가 `scripts/set_repo.py`로 업데이트 주소를 내 저장소로 바꾸므
 
 [한국어](#아나-ahna--공개판)
 
-Ahna ("here, catch!" in the Gyeongsang dialect of Korean) sends files and clipboard text between Windows, Mac, iPhone/iPad and Android.
-You **host your own server** and send friends an **invite address**.
+Ahna ("here, catch!" in the Gyeongsang dialect of Korean) sends files and clipboard text between Windows, Mac, Linux, iPhone/iPad and Android.
+You **host your own server** and send friends an **invite address** — or, since 2.0, turn on **"Use this PC as the server"** in the desktop app to work on your local Wi-Fi without any server.
 
 - On the same Wi-Fi, devices talk directly — no server involved.
 - Elsewhere, transfers go through your server (it only relays; files are not stored).
@@ -88,6 +93,7 @@ You **host your own server** and send friends an **invite address**.
 **Install the app**: download the file for your device from the table above. On first launch, paste the invite address `https://server/i/CODE` you received.
 
 **Host a server** — pick one:
+- No server at all: in the Windows/Mac/Linux app, Options › **Use this PC as the server** (same Wi-Fi only; self-signed certificate pinned through the invite address `https://<PC IP>:45864/i/<code>?pin=<fingerprint>`) → [docs/이-PC를-서버로.md](docs/이-PC를-서버로.md)
 - Docker on a NAS → [docs/서버-설치-NAS.md](docs/서버-설치-NAS.md)
 - Docker on Linux (home PC, mini PC, Raspberry Pi, VPS) → [docs/서버-설치-리눅스.md](docs/서버-설치-리눅스.md)
 - Either of the above without port forwarding, via Cloudflare Tunnel → [docs/서버-Cloudflare-Tunnel.md](docs/서버-Cloudflare-Tunnel.md)

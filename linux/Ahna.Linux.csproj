@@ -8,7 +8,7 @@
     <RootNamespace>Ahna</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0</Version>
+    <Version>2.0</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

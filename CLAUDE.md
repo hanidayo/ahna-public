@@ -10,8 +10,15 @@
 - 서버는 두 가지이며 주소·통신 규칙이 같습니다: Docker판 `server/`(.NET) · Cloudflare 무료판 `worker/`(Workers + Durable Object).
   한쪽 규칙을 바꾸면 다른 쪽도 함께 바꾸고 `scripts/server_smoke.py`(두 서버 모두 CI에서 실행)를 맞춥니다.
   관리자 화면은 `server/Server/AdminPage.cs`가 원본이고 `python3 scripts/gen_worker_page.py`로 worker에 옮깁니다.
+- 서버 동작은 `server/Server/RelayHost.cs` 하나에 있고(Docker판 `Program.cs`는 환경 변수만 읽음), 2.0의 **이 PC를 서버로**
+  (`src/LanServer.cs`)가 같은 코드를 Windows·Mac 수신기·리눅스 앱 안에서 엽니다: 자체 서명 인증서, 초대 주소 끝 `?pin=`(인증서
+  SHA-256 앞 16바이트 base64url 22자). 모든 앱은 공인 인증서가 아니면 저장한 지문과 같을 때만 믿습니다
+  (C# `Brand.CheckCertificate/Handler/Secure`, Swift `PinnedTrust`·`Brand.pinnedSession`, Android `Brand.tls()/installTls()`).
+- Windows는 `server/Common`의 Wire·RemoteBridge를 그대로 씁니다(예전 `windows/Ahna.Remote` 사본은 없앰).
+- 리눅스판은 2.0부터 정식 배포(`Ahna-Linux-x64.tar.gz`, latest.json `linux`). 업데이트는 `windows/Updater/UpdateService.cs`를 같이 씀.
 - 지인용 아나와 한 기기에 같이 설치할 수 있도록 식별자를 따로 씁니다: iOS `app.ahna.open`, Android `app.ahna.open`,
-  Mac `app.ahna.open.mac`(AhnaOpen.app), Windows `%LOCALAPPDATA%\AhnaOpen`, 포트 45861(화면)·45863(기기 직접 연결).
+  Mac `app.ahna.open.mac`(AhnaOpen.app), Windows `%LOCALAPPDATA%\AhnaOpen`, 리눅스 `~/.local/share/AhnaOpen`,
+  포트 45861(화면)·45863(기기 직접 연결)·45864(이 PC를 서버로, HTTPS)·45865(그 관리자 화면, 127.0.0.1).
 - 이름·코드·통신(X-Ahna-*, /_ahna/*)은 모두 Ahna로 씁니다.
 - 버전은 X.Y (예: 1.0). 빌드 번호는 20000 + 버전에서 계산합니다(`scripts/set_version.py`).
 - `windows/Ahna/TransferServer.cs` 와 `src/TransferServer.cs` 는 같은 파일이어야 합니다.
