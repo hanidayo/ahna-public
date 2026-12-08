@@ -1,9 +1,17 @@
 ﻿# 아나 서명 인증서 만들기 — 저장소 주인이 처음 한 번만 실행합니다(Windows).
-# 파일을 오른쪽 클릭 › "PowerShell에서 실행". 만든 인증서로 GitHub Actions가 Windows 공유 창 등록 패키지에 서명합니다.
+# PowerShell 창에 아래 한 줄을 붙여 넣어 실행합니다(파일을 내려받을 필요 없음):
+#   powershell -NoProfile -ExecutionPolicy Bypass -STA -Command "iex ((irm https://raw.githubusercontent.com/hanidayo/ahna-public/main/scripts/windows/make-sign-cert.ps1).TrimStart([char]0xFEFF))"
+# 만든 인증서로 GitHub Actions가 Windows 공유 창 등록 패키지에 서명합니다.
 # 결과: 문서 폴더에 백업 파일(아나-서명-인증서.pfx) + GitHub Secrets에 넣을 값 두 개(WINDOWS_SIGN_PFX, WINDOWS_SIGN_PASSWORD).
-param([string]$Repo = "hanidayo/ahna-public")
+$Repo = "hanidayo/ahna-public"
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+# 창(WPF)은 STA에서만 뜹니다. 아니면 STA로 다시 실행
+if ([Threading.Thread]::CurrentThread.ApartmentState -ne "STA" -and $PSCommandPath) {
+  Start-Process powershell.exe -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", "`"$PSCommandPath`"")
+  return
+}
+try {
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -119,3 +127,8 @@ $make.Add_Click({
 (C "CopyPw").Add_Click({ [Windows.Clipboard]::SetText($script:password); (C "CopyPw").Content = "복사됨" })
 (C "OpenGitHub").Add_Click({ Start-Process "https://github.com/$Repo/settings/secrets/actions/new" })
 $window.ShowDialog() | Out-Null
+} catch {
+  # 무엇이 잘못됐는지 창으로 보여 주고(바로 닫히지 않게) 끝냅니다.
+  $message = "인증서 만들기 창을 열지 못했어요.`n`n" + $_.Exception.Message + "`n`n위치: " + $_.InvocationInfo.PositionMessage
+  try { [System.Windows.Forms.MessageBox]::Show($message, "아나 서명 인증서 만들기") | Out-Null } catch { Write-Host $message; Read-Host "Enter를 누르면 닫힙니다" }
+}
