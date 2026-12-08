@@ -119,6 +119,9 @@ jobs:
         run: python scripts/set_repo.py "${{ github.repository }}"
       - name: 빌드 (x64, 런타임 포함)
         shell: pwsh
+        env:
+          SIGN_PFX: ${{ secrets.WINDOWS_SIGN_PFX }}
+          SIGN_PASSWORD: ${{ secrets.WINDOWS_SIGN_PASSWORD }}
         run: |
           $v = "${{ needs.version.outputs.v }}"
           $pkg = "out/Ahna-$v-Windows"
@@ -127,6 +130,8 @@ jobs:
             Select-String -Path "$env:RUNNER_TEMP\win-build.log" -Pattern "error " | Select-Object -ExpandProperty Line -Unique | Select-Object -First 30 | ForEach-Object { "::error::$_" }
             throw "publish 실패"
           }
+          # Windows 공유 창 등록용 앱 신분 패키지(서명): 인증서는 Secrets(WINDOWS_SIGN_PFX·WINDOWS_SIGN_PASSWORD). 없으면 건너뜀
+          & scripts/windows/make_identity.ps1 -Version $v -AppDir "$pkg/app" -Pfx $env:SIGN_PFX -Password $env:SIGN_PASSWORD
           Copy-Item windows/package/* $pkg -Recurse -Force
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path $pkg -DestinationPath "dist/Ahna-Windows.zip"

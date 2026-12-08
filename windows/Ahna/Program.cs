@@ -30,6 +30,17 @@ internal static class Program
 		{
 			return ExplorerSend.Run();
 		}
+		// Windows 공유 창 등록(설치 프로그램이 부름): 인증서를 믿으면 앱 신분 패키지를 등록/제거
+		if (args.Contains("--register-identity"))
+		{
+			PackageIdentity.EnsureAsync().GetAwaiter().GetResult();
+			return 0;
+		}
+		if (args.Contains("--remove-identity"))
+		{
+			PackageIdentity.RemoveAsync().GetAwaiter().GetResult();
+			return 0;
+		}
 		if (args.Contains("--register-explorer"))
 		{
 			ExplorerSend.Register(Environment.ProcessPath, enabled: true);
@@ -91,6 +102,7 @@ internal static class Program
 			}
 			try
 			{
+				_ = System.Threading.Tasks.Task.Run(PackageIdentity.EnsureAsync); // 공유 창 등록(업데이트 뒤 새 버전으로)
 				using TrayContext context = new TrayContext(args);
 				Application.Run(context);
 				return 0;

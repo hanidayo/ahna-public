@@ -1,10 +1,16 @@
-; 아나 Windows 설치 파일 (Inno Setup 6) — 파일 하나로 설치 · 바로가기 '아나' · 우클릭 메뉴 · 실행
+﻿; 아나 Windows 설치 파일 (Inno Setup 6) — 파일 하나로 설치 · 바로가기 '아나' · 우클릭 메뉴 · 실행
 ; CI: ISCC /DAppVersion=1.0.2 /DSourceDir=<publish 폴더> windows\installer\Ahna.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\out\app"
+#endif
+; 서명된 앱 신분 패키지(identity\Ahna.msix)가 들어 있으면 공유 창 등록 단계를 보입니다.
+#if FileExists(SourceDir + "\identity\Ahna.msix")
+  #define IdentityPackage "True"
+#else
+  #define IdentityPackage "False"
 #endif
 
 [Setup]
@@ -37,6 +43,10 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 #endif
 
+[Tasks]
+; 서명된 앱 신분 패키지가 있을 때만(정식 배포) 보입니다.
+Name: "sharetarget"; Description: "Windows 공유 창에 아나 넣기 (다음에 뜨는 Windows 확인 창에서 [예]를 눌러 주세요)"; Check: HasIdentityPackage
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
@@ -53,7 +63,31 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Ahna.exe"; Parameters: "--register-explorer"; Flags: runhidden waituntilterminated
+; 공유 창: 아나 서명 인증서를 이 PC가 믿게(관리자 확인 한 번) → 앱 신분 등록(관리자 권한 필요 없음)
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Import-Certificate -FilePath '{app}\identity\Ahna-Sign.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null"""; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; Tasks: sharetarget; Check: NeedsTrust; StatusMsg: "Windows 공유 창에 아나를 넣는 중…"
+Filename: "{app}\Ahna.exe"; Parameters: "--register-identity"; Flags: runhidden waituntilterminated; Tasks: sharetarget
 Filename: "{app}\Ahna.exe"; Parameters: "--open"; Description: "아나 실행"; Flags: nowait postinstall
+
+[UninstallRun]
+Filename: "{app}\Ahna.exe"; Parameters: "--remove-identity"; Flags: runhidden waituntilterminated; RunOnceId: "AhnaRemoveIdentity"
+
+[Code]
+function HasIdentityPackage: Boolean;
+begin
+  Result := {#IdentityPackage};
+end;
+
+// 이미 아나 인증서를 믿는 PC면 관리자 확인 창을 다시 띄우지 않습니다.
+function NeedsTrust: Boolean;
+var
+  Code: Integer;
+  Cer: String;
+begin
+  Result := True;
+  Cer := ExpandConstant('{app}\identity\Ahna-Sign.cer');
+  if Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$c = New-Object Security.Cryptography.X509Certificates.X509Certificate2(''' + Cer + '''); if (Test-Path (''Cert:\LocalMachine\TrustedPeople\'' + $c.Thumbprint)) { exit 0 } else { exit 1 }"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := Code <> 0;
+end;
 
 [InstallDelete]
 ; 예전 압축 파일 설치가 만든 영어 이름 바로가기
