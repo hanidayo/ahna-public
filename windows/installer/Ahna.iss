@@ -65,13 +65,23 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\Ahna.exe"; Parameters: "--register-explorer"; Flags: runhidden waituntilterminated
 ; 공유 창: 아나 서명 인증서를 이 PC가 믿게(관리자 확인 한 번) → 앱 신분 등록(관리자 권한 필요 없음)
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Import-Certificate -FilePath '{app}\identity\Ahna-Sign.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null"""; Verb: "runas"; Flags: shellexec runhidden waituntilterminated; Tasks: sharetarget; Check: NeedsTrust; StatusMsg: "Windows 공유 창에 아나를 넣는 중…"
-Filename: "{app}\Ahna.exe"; Parameters: "--register-identity"; Flags: runhidden waituntilterminated; Tasks: sharetarget
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Add-AppxPackage -Path '{app}\identity\Ahna.msix' -ExternalLocation '{app}' -ForceUpdateFromAnyVersion"""; Flags: runhidden waituntilterminated; Tasks: sharetarget
 Filename: "{app}\Ahna.exe"; Parameters: "--open"; Description: "아나 실행"; Flags: nowait postinstall
 
 [UninstallRun]
-Filename: "{app}\Ahna.exe"; Parameters: "--remove-identity"; Flags: runhidden waituntilterminated; RunOnceId: "AhnaRemoveIdentity"
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""Get-AppxPackage -Name AhnaOpen | Remove-AppxPackage"""; Flags: runhidden waituntilterminated; RunOnceId: "AhnaRemoveIdentity"
 
 [Code]
+// 앱 파일을 바꾸기 전에 예전 앱 신분 등록을 지웁니다. 등록이 남은 채로 Ahna.exe가 바뀌면
+// Windows가 “복구가 필요한 앱”(코드 15612)으로 보고 실행을 막습니다. 설치가 끝나면 새로 등록합니다.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-AppxPackage -Name AhnaOpen | Remove-AppxPackage"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
 function HasIdentityPackage: Boolean;
 begin
   Result := {#IdentityPackage};
