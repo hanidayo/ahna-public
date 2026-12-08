@@ -53,8 +53,13 @@ $signtool = Join-Path $kit.FullName "x64\signtool.exe"
 
 $makepri = Join-Path $kit.FullName "x64\makepri.exe"
 & $makepri createconfig /cf "$work\priconfig.xml" /dq ko-KR /pv 10.0.0 /o | Out-Host
+# 배율별 리소스 팩으로 나누지 않고 resources.pri 하나에 모두 넣기(외부 위치 패키지는 리소스 팩을 따로 설치하지 않음)
+$cfg = [xml](Get-Content "$work\priconfig.xml" -Raw)
+foreach ($node in @($cfg.SelectNodes("//packaging"))) { [void]$node.ParentNode.RemoveChild($node) }
+$cfg.Save("$work\priconfig.xml")
 & $makepri new /pr "$work\pkg" /cf "$work\priconfig.xml" /mn "$work\pkg\AppxManifest.xml" /of "$work\pkg\resources.pri" /o | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host "::warning::makepri 실패 — 공유 창 아이콘이 안 보일 수 있습니다" }
+Get-ChildItem "$work\pkg" -Filter "resources.*.pri" | Remove-Item -Force
 
 $out = Join-Path $AppDir "identity"
 New-Item -ItemType Directory -Force $out | Out-Null
