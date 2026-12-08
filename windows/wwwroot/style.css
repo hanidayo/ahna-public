@@ -240,3 +240,26 @@ body{word-break:keep-all;overflow-wrap:break-word}body.paired .foot{display:none
 .lanText input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .lanText .joinRow{flex-wrap:wrap}
 @media (max-width:520px){.lanInvite{flex-direction:column}}
+
+/* ── 시안 A · 말랑 클레이 (2.1): 연한 파랑 회색 바탕 위 흰 카드, 둥근 모서리, 알약 버튼, 안쪽 아래 옅은 그늘 ── */
+:root{--bg:#e9eef6;--clay:0 12px 26px rgba(40,70,130,.12),inset 0 -4px 0 rgba(0,60,140,.05);--clayBtn:inset 0 -3px 0 rgba(0,40,100,.08);--clayPrimary:0 6px 14px rgba(0,95,184,.26),inset 0 -3px 0 rgba(0,0,0,.16)}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1c;--clay:0 12px 26px rgba(0,0,0,.35),inset 0 -4px 0 rgba(0,0,0,.25);--clayBtn:inset 0 -3px 0 rgba(0,0,0,.25);--clayPrimary:0 6px 14px rgba(0,0,0,.35),inset 0 -3px 0 rgba(0,0,0,.2)}}
+.topbar{background:var(--bg);border-bottom:0}
+.logo{border-radius:11px;box-shadow:var(--clayPrimary)}
+.panel{border:0;border-radius:24px;box-shadow:var(--clay)}
+.btn{border-radius:999px;border-color:transparent;background:var(--surface);box-shadow:var(--clayBtn);font-weight:600}
+.btn:hover{background:var(--accentSoft)}
+.btn.primary{box-shadow:var(--clayPrimary)}
+.btn.wide,.btn.big,.btn.small{border-radius:999px}
+.headBtn{box-shadow:var(--clay)}
+.chip,.nearChip{border-radius:999px;border-color:transparent;background:var(--subtle);box-shadow:var(--clayBtn)}
+input:not([type=file]),select,textarea,.pathBox{border-radius:16px;border-color:transparent;box-shadow:inset 0 2px 5px rgba(0,40,100,.07)}
+textarea{border-radius:18px}
+.drop{border-radius:22px}
+.dropIcon{box-shadow:var(--clayBtn)}
+.download,.quiet,.copyBtn{border-radius:999px;box-shadow:var(--clayBtn)}
+.fileIcon{border-radius:12px}
+.appCard{border-radius:20px}
+.segmented{border-radius:999px;border-color:transparent;box-shadow:inset 0 2px 5px rgba(0,40,100,.07)}.segmented button{border-radius:999px}
+dialog{border:0;border-radius:26px;box-shadow:0 24px 60px var(--shadow)}
+#message{border-radius:999px}

@@ -815,7 +815,7 @@ internal sealed class ClipboardForm : Form
 	protected override void OnPaint(PaintEventArgs e)
 	{
 		Graphics g = e.Graphics;
-		g.Clear(palette.Surface);
+		g.Clear(Ground(palette));
 		Smooth(g);
 		int pad = S(24);
 		int tile = S(44);
@@ -854,16 +854,16 @@ internal sealed class ClipboardForm : Form
 	private void ApplyTheme()
 	{
 		palette = dark ? DarkPalette : LightPalette;
-		BackColor = palette.Surface;
+		BackColor = Ground(palette);
 		ForeColor = palette.Text;
-		deviceList.BackColor = palette.Surface;
-		deviceEmpty.BackColor = palette.Surface;
-		inboxPanel.BackColor = palette.Surface;
-		inboxEmpty.BackColor = palette.Surface;
+		deviceList.BackColor = Ground(palette);
+		deviceEmpty.BackColor = Ground(palette);
+		inboxPanel.BackColor = Ground(palette);
+		inboxEmpty.BackColor = Ground(palette);
 		editorFrame.BackColor = palette.Surface;
 		editor.BackColor = palette.Surface;
 		editor.ForeColor = palette.Text;
-		footer.BackColor = palette.Subtle;
+		footer.BackColor = Mix(Ground(palette), palette.Surface, 0.45f);
 		if (IsHandleCreated)
 		{
 			SetDarkTitleBar(Handle, dark);
@@ -1090,7 +1090,7 @@ internal sealed class ClipboardForm : Form
 			Smooth(g);
 			float ring = owner.S(2);
 			RectangleF shape = new RectangleF(ring, ring, Width - ring * 2f, Height - ring * 2f);
-			float radius = owner.S(8);
+			float radius = shape.Height / 2f; // 시안 A: 알약 버튼
 			Color fill;
 			Color border;
 			Color text;
@@ -1103,7 +1103,7 @@ internal sealed class ClipboardForm : Form
 				break;
 			case ButtonKind.Secondary:
 				fill = !Enabled ? p.Surface : down ? Mix(p.Surface, p.Text, 0.08f) : hover ? Mix(p.Surface, p.Text, 0.04f) : p.Surface;
-				border = Enabled && (hover || down) ? p.BorderStrong : p.Border;
+				border = Enabled && (hover || down) ? p.BorderStrong : fill;
 				text = Enabled ? p.Text : p.Faint;
 				break;
 			default:
@@ -1118,6 +1118,7 @@ internal sealed class ClipboardForm : Form
 				{
 					g.FillPath(brush, path);
 				}
+				if (Enabled && kind is ButtonKind.Primary or ButtonKind.Secondary) ClayShade(g, path, shape, owner.S(2));
 				if (border != fill)
 				{
 					using GraphicsPath edge = RoundRect(new RectangleF(shape.X + 0.5f, shape.Y + 0.5f, shape.Width - 1f, shape.Height - 1f), radius);
@@ -1191,16 +1192,17 @@ internal sealed class ClipboardForm : Form
 			Smooth(g);
 			bool selected = IsSelected;
 			float width = selected ? Math.Max(2, owner.S(2)) : Math.Max(1, owner.S(1));
-			float radius = owner.S(10);
+			float radius = owner.S(16);
 			RectangleF card = new RectangleF(width / 2f, width / 2f, Width - width, Height - width);
-			Color fill = selected ? p.AccentSoft : hover ? p.Subtle : p.Surface;
-			Color border = selected ? p.Accent : hover ? p.BorderStrong : p.Border;
+			Color fill = selected ? p.AccentSoft : hover ? Mix(p.Surface, p.Accent, 0.04f) : p.Surface;
+			Color border = selected ? p.Accent : hover ? p.BorderStrong : fill;
 			using (GraphicsPath path = RoundRect(card, radius))
 			{
 				using (SolidBrush brush = new SolidBrush(fill))
 				{
 					g.FillPath(brush, path);
 				}
+				ClayShade(g, path, card, owner.S(3));
 				using Pen pen = new Pen(border, width);
 				g.DrawPath(pen, path);
 			}
@@ -1338,13 +1340,14 @@ internal sealed class ClipboardForm : Form
 			bool lit = owner.highlightId == Id;
 			float width = lit ? Math.Max(2, owner.S(2)) : Math.Max(1, owner.S(1));
 			RectangleF card = new RectangleF(width / 2f, width / 2f, Width - width, Height - width);
-			using (GraphicsPath path = RoundRect(card, owner.S(10)))
+			using (GraphicsPath path = RoundRect(card, owner.S(16)))
 			{
 				using (SolidBrush brush = new SolidBrush(Fill))
 				{
 					g.FillPath(brush, path);
 				}
-				using Pen pen = new Pen(lit ? p.Accent : p.Border, width);
+				ClayShade(g, path, card, owner.S(3));
+				using Pen pen = new Pen(lit ? p.Accent : Fill, width);
 				g.DrawPath(pen, path);
 			}
 			int pad = owner.S(14);
@@ -1389,7 +1392,7 @@ internal sealed class ClipboardForm : Form
 			Graphics g = e.Graphics;
 			g.Clear(Parent?.BackColor ?? p.Surface);
 			Smooth(g);
-			using (GraphicsPath path = RoundRect(new RectangleF(1f, 1f, Width - 2f, Height - 2f), owner.S(12)))
+			using (GraphicsPath path = RoundRect(new RectangleF(1f, 1f, Width - 2f, Height - 2f), owner.S(16)))
 			{
 				using (SolidBrush brush = new SolidBrush(p.Subtle))
 				{
@@ -1484,12 +1487,12 @@ internal sealed class ClipboardForm : Form
 			bool focused = editor.Focused;
 			float width = focused ? Math.Max(2, owner.S(2)) : Math.Max(1, owner.S(1));
 			RectangleF box = new RectangleF(width / 2f, width / 2f, Width - width, Height - width);
-			using GraphicsPath path = RoundRect(box, owner.S(10));
+			using GraphicsPath path = RoundRect(box, owner.S(16));
 			using (SolidBrush brush = new SolidBrush(p.Surface))
 			{
 				g.FillPath(brush, path);
 			}
-			using Pen pen = new Pen(focused ? p.Accent : hover ? p.BorderStrong : p.Border, width);
+			using Pen pen = new Pen(focused ? p.Accent : hover ? p.BorderStrong : p.Surface, width);
 			g.DrawPath(pen, path);
 		}
 	}

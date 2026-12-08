@@ -41,7 +41,31 @@ internal sealed class TrayContext : ApplicationContext
 		infoNotification = false;
 		clipboardNotification = false;
 		noticeNotification = false;
-		tray.ShowBalloonTip(5000, title, text, icon);
+		ShowNotification(5000, title, text, icon);
+	}
+
+
+	// 알림을 눌렀을 때(카드·Windows 기본 알림 공통)
+	private Func<Task>? onNotificationClick;
+
+	/// <summary>알림: 평소에는 아나 알림 카드(NotifyCard), 방해 금지·전체 화면이면 Windows 기본 알림.
+	/// 카드마다 그때의 종류(업데이트·클립보드·근처 기기·공지…)를 기억해서, 여러 장이 쌓여도 누른 카드의 동작을 합니다.</summary>
+	private void ShowNotification(int timeout, string title, string text, ToolTipIcon icon)
+	{
+		if (!NotifyCard.CanShow)
+		{
+			tray.ShowBalloonTip(timeout, title, text, icon);
+			return;
+		}
+		bool update = updateNotification, info = infoNotification, clip = clipboardNotification, near = nearbyNotification, notice = noticeNotification;
+		NotifyCard.Kind kind = update || info ? NotifyCard.Kind.Update : clip ? NotifyCard.Kind.Clipboard : near ? NotifyCard.Kind.Nearby : notice ? NotifyCard.Kind.Notice : icon is ToolTipIcon.Warning or ToolTipIcon.Error ? NotifyCard.Kind.Warning : NotifyCard.Kind.File;
+		string? primary = update ? "설치" : clip ? "열기" : near ? "보기" : notice ? "보기" : info ? "자세히" : title.Contains("수신") ? "폴더 열기" : null;
+		Action click = () =>
+		{
+			updateNotification = update; infoNotification = info; clipboardNotification = clip; nearbyNotification = near; noticeNotification = notice;
+			_ = onNotificationClick?.Invoke();
+		};
+		NotifyCard.Show(new NotifyCard.Spec(kind, title, text, Primary: primary, OnPrimary: primary is null ? null : click, Secondary: update ? "나중에" : null, OnSecondary: update ? () => { } : null, OnClick: click, TimeoutMs: Math.Max(timeout, 5000) + 1500), UiTheme.ReadDarkMode());
 	}
 
 	private bool clipboardNotification;
@@ -217,7 +241,7 @@ internal sealed class TrayContext : ApplicationContext
 					trayContext.infoNotification = !installOnClick;
 					trayContext.clipboardNotification = false;
 					trayContext.noticeNotification = false;
-					trayContext.tray.ShowBalloonTip(installOnClick ? 15000 : 5000, title, text, ToolTipIcon.Info);
+					trayContext.ShowNotification(installOnClick ? 15000 : 5000, title, text, ToolTipIcon.Info);
 				})
 			};
 			updater.Start();
@@ -265,7 +289,8 @@ internal sealed class TrayContext : ApplicationContext
 				AppWindow.Show(trayContext.server.OwnerUrl);
 			}
 		};
-		tray.BalloonTipClicked += async (object? _, EventArgs _) =>
+		tray.BalloonTipClicked += async (object? _, EventArgs _) => { if (trayContext.onNotificationClick != null) await trayContext.onNotificationClick(); };
+		trayContext.onNotificationClick = async () =>
 		{
 			trayContext.balloonVisible = false;
 			lastNotificationClick = DateTimeOffset.UtcNow;
@@ -313,7 +338,7 @@ internal sealed class TrayContext : ApplicationContext
 					trayContext.noticeNotification = false;
 					trayContext.updateNotification = false;
 					trayContext.infoNotification = false;
-					trayContext.tray.ShowBalloonTip(4000, "아나 · 파일 수신", (text.Length > 200) ? text.Substring(0, 200) : text, ToolTipIcon.Info);
+					trayContext.ShowNotification(4000, "아나 · 파일 수신", (text.Length > 200) ? text.Substring(0, 200) : text, ToolTipIcon.Info);
 				}
 			});
 		};
@@ -526,7 +551,7 @@ internal sealed class TrayContext : ApplicationContext
 					trayContext.clipboardNotification = clipboard;
 					trayContext.updateNotification = false;
 					trayContext.infoNotification = false;
-					trayContext.tray.ShowBalloonTip(4500, title, (text.Length > 220) ? text.Substring(0, 220) : text, ToolTipIcon.Info);
+					trayContext.ShowNotification(4500, title, (text.Length > 220) ? text.Substring(0, 220) : text, ToolTipIcon.Info);
 				}
 			});
 		}
@@ -805,7 +830,7 @@ internal sealed class TrayContext : ApplicationContext
 		clipboardNotification = false;
 		noticeNotification = false;
 		nearbyNotification = true;
-		tray.ShowBalloonTip(8000, "아나 · 근처 기기", (text.Length > 220) ? text.Substring(0, 220) : text, ToolTipIcon.Info);
+		ShowNotification(8000, "아나 · 근처 기기", (text.Length > 220) ? text.Substring(0, 220) : text, ToolTipIcon.Info);
 	}
 
 	/// <summary>QR 창 (QR로 보내기 / QR로 받기). 하나만 띄웁니다.</summary>

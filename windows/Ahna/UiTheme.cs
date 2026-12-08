@@ -22,6 +22,22 @@ internal static class UiTheme
 	/// <summary>받을 기기 목록(SendTargets)에서 오프라인 기기 이름 뒤에 붙는 표시.</summary>
 	internal const string OfflineSuffix = " (오프라인)";
 
+	/// <summary>시안 A(말랑 클레이): 창 바탕은 연한 파랑 회색, 그 위에 흰 카드 · 알약 버튼.</summary>
+	internal static Color Ground(Palette p) => p == DarkPalette ? Hex(0x1c1c1c) : Hex(0xe9eef6);
+
+	/// <summary>클레이 느낌: 모양 안쪽 아래에 옅은 그늘(눌린 듯 통통하게).</summary>
+	internal static void ClayShade(Graphics g, GraphicsPath path, RectangleF shape, float depth, int strength = 18)
+	{
+		GraphicsState state = g.Save();
+		g.SetClip(path);
+		RectangleF band = new RectangleF(shape.X, shape.Bottom - depth * 2f, shape.Width, depth * 2f);
+		using (LinearGradientBrush brush = new LinearGradientBrush(new RectangleF(band.X, band.Y - 1f, band.Width, band.Height + 2f), Color.FromArgb(0, 0, 30, 80), Color.FromArgb(strength, 0, 30, 80), LinearGradientMode.Vertical))
+		{
+			g.FillRectangle(brush, band);
+		}
+		g.Restore(state);
+	}
+
 	internal static Color Hex(int rgb)
 	{
 		return Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);

@@ -262,7 +262,7 @@ internal sealed class NearbyButton : Control
 		Smooth(g);
 		float ring = scale(2);
 		RectangleF shape = new RectangleF(ring, ring, Width - ring * 2f, Height - ring * 2f);
-		float radius = scale(8);
+		float radius = kind == NearbyButtonKind.Segment ? scale(10) : shape.Height / 2f; // 시안 A: 알약 버튼
 		Color fill;
 		Color border;
 		Color text;
@@ -275,7 +275,7 @@ internal sealed class NearbyButton : Control
 			break;
 		case NearbyButtonKind.Secondary:
 			fill = !Enabled ? p.Surface : down ? Mix(p.Surface, p.Text, 0.08f) : hover ? Mix(p.Surface, p.Text, 0.04f) : p.Surface;
-			border = Enabled && (hover || down) ? p.BorderStrong : p.Border;
+			border = Enabled && (hover || down) ? p.BorderStrong : fill;
 			text = Enabled ? p.Text : p.Faint;
 			break;
 		case NearbyButtonKind.Segment:
@@ -301,6 +301,7 @@ internal sealed class NearbyButton : Control
 			{
 				g.FillPath(brush, path);
 			}
+			if (Enabled && kind is NearbyButtonKind.Primary or NearbyButtonKind.Secondary) ClayShade(g, path, shape, scale(2));
 			if (border != fill)
 			{
 				using GraphicsPath edge = RoundRect(new RectangleF(shape.X + 0.5f, shape.Y + 0.5f, shape.Width - 1f, shape.Height - 1f), radius);
@@ -411,7 +412,7 @@ internal sealed class NearbyRequestForm : Form
 		declineButton.Click += (object? _, EventArgs _) => Answer(false);
 		acceptButton.Click += (object? _, EventArgs _) => Answer(true);
 		Controls.AddRange(new Control[] { acceptButton, declineButton });
-		BackColor = palette.Surface;
+		BackColor = Ground(palette);
 		LayoutForm();
 		ResumeLayout(performLayout: false);
 		timer = new System.Windows.Forms.Timer
@@ -520,7 +521,7 @@ internal sealed class NearbyRequestForm : Form
 	protected override void OnPaint(PaintEventArgs e)
 	{
 		Graphics g = e.Graphics;
-		g.Clear(palette.Surface);
+		g.Clear(Ground(palette));
 		Smooth(g);
 		int width = ClientSize.Width;
 		int pad = S(24);
@@ -709,7 +710,7 @@ internal sealed class QrForm : Form
 		copyButton.Click += (object? _, EventArgs _) => CopyLink();
 		firstAction.Click += (object? _, EventArgs _) => Act(first: true);
 		secondAction.Click += (object? _, EventArgs _) => Act(first: false);
-		BackColor = palette.Surface;
+		BackColor = Ground(palette);
 		LayoutForm();
 		ResumeLayout(performLayout: false);
 		timer = new System.Windows.Forms.Timer
@@ -1058,7 +1059,7 @@ internal sealed class QrForm : Form
 	protected override void OnPaint(PaintEventArgs e)
 	{
 		Graphics g = e.Graphics;
-		g.Clear(palette.Surface);
+		g.Clear(Ground(palette));
 		Smooth(g);
 		// 탭 바탕
 		NearbyUi.FillRound(g, new RectangleF(tabsRect.X + 0.5f, tabsRect.Y + 0.5f, tabsRect.Width - 1f, tabsRect.Height - 1f), S(10), palette.Subtle, palette.Border);
@@ -1163,7 +1164,7 @@ internal sealed class QrForm : Form
 	private void PaintBox(Graphics g, bool dashed)
 	{
 		RectangleF r = new RectangleF(boxRect.X + 0.75f, boxRect.Y + 0.75f, boxRect.Width - 1.5f, boxRect.Height - 1.5f);
-		using GraphicsPath path = RoundRect(r, S(16));
+		using GraphicsPath path = RoundRect(r, S(22));
 		using (SolidBrush brush = new SolidBrush(palette.Subtle))
 		{
 			g.FillPath(brush, path);
@@ -1270,7 +1271,7 @@ internal sealed class QrForm : Form
 				{
 					dark = now;
 					palette = dark ? DarkPalette : LightPalette;
-					BackColor = palette.Surface;
+					BackColor = Ground(palette);
 					SetDarkTitleBar(Handle, dark);
 					Invalidate(invalidateChildren: true);
 				}

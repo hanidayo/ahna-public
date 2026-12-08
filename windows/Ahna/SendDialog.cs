@@ -544,7 +544,7 @@ internal sealed class SendDialog : Form
 	protected override void OnPaint(PaintEventArgs e)
 	{
 		Graphics g = e.Graphics;
-		g.Clear(palette.Surface);
+		g.Clear(Ground(palette));
 		Smooth(g);
 		int pad = S(24);
 		int tile = S(44);
@@ -568,11 +568,11 @@ internal sealed class SendDialog : Form
 	private void ApplyTheme()
 	{
 		palette = dark ? DarkPalette : LightPalette;
-		BackColor = palette.Surface;
+		BackColor = Ground(palette);
 		ForeColor = palette.Text;
-		listPanel.BackColor = palette.Surface;
-		empty.BackColor = palette.Surface;
-		footer.BackColor = palette.Subtle;
+		listPanel.BackColor = Ground(palette);
+		empty.BackColor = Ground(palette);
+		footer.BackColor = Mix(Ground(palette), palette.Surface, 0.45f);
 		if (IsHandleCreated)
 		{
 			SetDarkTitleBar(Handle, dark);
@@ -765,7 +765,7 @@ internal sealed class SendDialog : Form
 			Smooth(g);
 			float ring = owner.S(2);
 			RectangleF shape = new RectangleF(ring, ring, Width - ring * 2f, Height - ring * 2f);
-			float radius = owner.S(8);
+			float radius = shape.Height / 2f; // 시안 A: 알약 버튼
 			Color fill;
 			Color border;
 			Color text;
@@ -778,7 +778,7 @@ internal sealed class SendDialog : Form
 				break;
 			case ButtonKind.Secondary:
 				fill = !Enabled ? p.Surface : down ? Mix(p.Surface, p.Text, 0.08f) : hover ? Mix(p.Surface, p.Text, 0.04f) : p.Surface;
-				border = Enabled && (hover || down) ? p.BorderStrong : p.Border;
+				border = Enabled && (hover || down) ? p.BorderStrong : fill;
 				text = Enabled ? p.Text : p.Faint;
 				break;
 			default:
@@ -793,6 +793,7 @@ internal sealed class SendDialog : Form
 				{
 					g.FillPath(brush, path);
 				}
+				if (Enabled && kind is ButtonKind.Primary or ButtonKind.Secondary) ClayShade(g, path, shape, owner.S(2));
 				if (border != fill)
 				{
 					using GraphicsPath edge = RoundRect(new RectangleF(shape.X + 0.5f, shape.Y + 0.5f, shape.Width - 1f, shape.Height - 1f), radius);
@@ -866,16 +867,17 @@ internal sealed class SendDialog : Form
 			Smooth(g);
 			bool selected = IsSelected;
 			float width = selected ? Math.Max(2, owner.S(2)) : Math.Max(1, owner.S(1));
-			float radius = owner.S(10);
+			float radius = owner.S(16);
 			RectangleF card = new RectangleF(width / 2f, width / 2f, Width - width, Height - width);
-			Color fill = selected ? p.AccentSoft : hover ? p.Subtle : p.Surface;
-			Color border = selected ? p.Accent : hover ? p.BorderStrong : p.Border;
+			Color fill = selected ? p.AccentSoft : hover ? Mix(p.Surface, p.Accent, 0.04f) : p.Surface;
+			Color border = selected ? p.Accent : hover ? p.BorderStrong : fill;
 			using (GraphicsPath path = RoundRect(card, radius))
 			{
 				using (SolidBrush brush = new SolidBrush(fill))
 				{
 					g.FillPath(brush, path);
 				}
+				ClayShade(g, path, card, owner.S(3));
 				using Pen pen = new Pen(border, width);
 				g.DrawPath(pen, path);
 			}
@@ -960,7 +962,7 @@ internal sealed class SendDialog : Form
 			Graphics g = e.Graphics;
 			g.Clear(Parent?.BackColor ?? p.Surface);
 			Smooth(g);
-			float radius = owner.S(12);
+			float radius = owner.S(18);
 			using (GraphicsPath path = RoundRect(new RectangleF(1f, 1f, Width - 2f, Height - 2f), radius))
 			{
 				using (SolidBrush brush = new SolidBrush(p.Subtle))
