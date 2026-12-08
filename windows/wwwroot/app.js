@@ -53,8 +53,9 @@ function render(s) {
   $('pair').hidden = true; $('workspace').hidden = false;
   setVersion(s.version);
   const host = s.hostName || '컴퓨터';
-  if (s.owner) setStatus(nasOnline(s.remoteStatus), nasShort(s.remoteStatus) + ' · ' + (s.hostName || s.name));
+  if (s.owner) { setStatus(nasOnline(s.remoteStatus), nasShort(s.remoteStatus) + ' · '); $('nameText').textContent = s.ownName || s.hostName || s.name; }
   else setStatus(true, '연결됨 · ' + host);
+  $('nameOpen').hidden = !s.owner;
   $('ownerPanel').hidden = !s.owner; document.querySelector('.serverActions').hidden = !s.owner; $('windowsSend').hidden = !s.owner; $('browserSend').hidden = s.owner; $('settings').hidden = !s.owner;
   $('receivedPanel').hidden = !s.owner;
   $('sendTitle').textContent = s.owner ? '보내기' : host + '로 보내기';
@@ -906,6 +907,26 @@ $('serverJoin').onclick = async () => {
     await refresh();
   } catch (e) { $('serverError').textContent = e.message; $('serverError').hidden = false; }
   finally { $('serverJoin').disabled = false; }
+};
+/* 이름 바꾸기 창 (위쪽 기기 이름을 누르면) */
+$('nameOpen').onclick = () => {
+  $('nameError').hidden = true;
+  $('nameInput').value = (state && (state.ownName || state.hostName)) || '';
+  $('nameHost').textContent = (state && state.hostName) || '';
+  if (!$('nameDialog').open) $('nameDialog').showModal();
+  setTimeout(() => $('nameInput').select(), 30);
+};
+$('nameClose').onclick = () => $('nameDialog').close();
+$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('nameSave').click(); } });
+$('nameSave').onclick = async () => {
+  $('nameSave').disabled = true; $('nameError').hidden = true;
+  try {
+    const r = await api('/api/admin/name', { name: $('nameInput').value.trim() });
+    $('nameText').textContent = r.name; $('nameDialog').close();
+    message('이름을 바꿨습니다. 다른 기기에는 곧 새 이름으로 보여요.');
+    await refresh();
+  } catch (e) { $('nameError').textContent = e.message; $('nameError').hidden = false; }
+  finally { $('nameSave').disabled = false; }
 };
 /* 이 PC를 서버로 창 (위쪽 버튼) */
 $('lanOpen').onclick = () => { refreshLan(); if (!$('lanDialog').open) $('lanDialog').showModal(); };

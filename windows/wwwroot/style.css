@@ -281,7 +281,16 @@ dialog{border:0;border-radius:26px;box-shadow:0 24px 60px var(--shadow)}
 @media (max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.tagline{display:none}}
 #ownerPanel .codeCard{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:20px;background:var(--subtle)}
-#serverDialog{width:min(520px,92vw)}#serverDialog label{display:block;margin:14px 0 6px;font-size:13px;color:var(--muted)}
+#serverDialog,#nameDialog{width:min(520px,92vw)}#serverDialog label,#nameDialog label{display:block;margin:14px 0 6px;font-size:13px;color:var(--muted)}
 .serverNow{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:18px;background:var(--subtle)}.serverNow strong{font-size:15px;overflow-wrap:anywhere}
 .wideDialog{width:min(680px,94vw)}
 #lanDialog #optLanBody{margin-top:8px}
+
+/* 2.4 이 기기 이름(누르면 바꾸기) */
+.status{white-space:nowrap}
+#deviceLabel{flex:0 1 auto}
+.nameButton{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:240px;padding:2px 8px;margin-left:-4px;border:0;border-radius:999px;background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.nameButton span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nameButton svg{flex:none;width:12px;height:12px;color:var(--muted);opacity:.6;transition:opacity .15s}
+.nameButton:hover,.nameButton:focus-visible{background:var(--accentSoft);color:var(--accent)}
+.nameButton:hover svg,.nameButton:focus-visible svg{opacity:1;color:var(--accent)}

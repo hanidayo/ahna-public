@@ -81,7 +81,18 @@ public sealed class TransferServer : IAsyncDisposable
     readonly ConcurrentDictionary<string, GuestTicket> tickets = new();
     string? webRootPath;
     // The name guests see ("…님이 파일을 보냈습니다", the Bluetooth card).
-    public string GuestOwnerName { get; set; } = CleanName(Environment.MachineName, "컴퓨터");
+    /// 다른 기기에 보이는 이 컴퓨터 이름(사용자가 바꾼 이름, 없으면 컴퓨터 이름)
+    public string GuestOwnerName { get => ownName ?? CleanName(Environment.MachineName, "컴퓨터"); set => ownName = string.IsNullOrWhiteSpace(value) ? null : CleanName(value, "컴퓨터"); }
+    string? ownName;
+    /// 이 컴퓨터 이름 바꾸기(빈 값이면 컴퓨터 이름으로 되돌림). 서버에 다시 연결해 새 이름을 알립니다.
+    public void Rename(string? name)
+    {
+        var path = Path.Combine(data, "device-name.txt");
+        var clean = string.IsNullOrWhiteSpace(name) ? "" : CleanName(name, "");
+        if (clean.Length == 0 || clean == CleanName(Environment.MachineName, "컴퓨터")) { ownName = null; try { File.Delete(path); } catch (IOException) { } }
+        else { ownName = clean; File.WriteAllText(path, clean); }
+        bridge?.Reload();
+    }
     // A guest asked to upload to a receive ticket. The host shows a confirmation and answers with AnswerGuest
     // (30 seconds, then the request is declined). Not set: guest uploads are always declined.
     public Action<GuestTicket>? GuestRequested;
@@ -94,6 +105,7 @@ public sealed class TransferServer : IAsyncDisposable
     {
         data = dataPath; Port = port;
         Directory.CreateDirectory(data);
+        try { var saved = File.ReadAllText(Path.Combine(data, "device-name.txt")).Trim(); if (saved.Length > 0) ownName = CleanName(saved, "컴퓨터"); } catch (IOException) { }
         var identityPath=Path.Combine(data,"computer-id.txt");
         computerId=File.Exists(identityPath)?File.ReadAllText(identityPath).Trim():Guid.NewGuid().ToString("N");
         if(!Guid.TryParseExact(computerId,"N",out _))throw new InvalidDataException("Invalid computer identity");
@@ -428,7 +440,7 @@ public sealed class TransferServer : IAsyncDisposable
             var clipboard = ClipboardInbox(d.Owner ? "windows" : d.Id).Select(x => new { x.Id, x.Sender, x.Bytes, x.Created });
             // 같은 네트워크 직접 전송: 앱(native) 세션이 direct=1로 물으면 연결용 키·포트·주소를 알려 줍니다.
             var directOffer = d.Native && !d.Owner && c.Request.Query["direct"].ToString() == "1" && c.Request.Cookies.TryGetValue("ahna", out var sessionToken) ? direct?.Offer(sessionToken ?? "") : null;
-            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, platform = PlatformName, owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, history = recent, maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
+            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, ownName = d.Owner ? GuestOwnerName : null, platform = PlatformName, owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, history = recent, maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
         });
         app.MapPost("/api/logout", (HttpContext c) => { if (c.Request.Cookies.TryGetValue("ahna", out var t)) sessions.TryRemove(t, out _);SaveNativeSessions(); c.Response.Cookies.Delete("ahna"); return Results.Ok(); });
         app.MapPost("/api/upload", (Delegate)Upload);
@@ -472,6 +484,14 @@ public sealed class TransferServer : IAsyncDisposable
         app.MapPost("/api/admin/history/clear", (HttpContext c) => { if(Authenticate(c)?.Owner != true) return Results.Unauthorized(); ClearHistory(); return Results.Ok(); });
         app.MapPost("/api/admin/settings", (HttpContext c) => { if (Authenticate(c)?.Owner != true) return Results.Unauthorized(); SettingsRequested?.Invoke(); return Results.Ok(); });
         app.MapGet("/api/version", () => Results.Json(new { version = AppVersion }));
+        app.MapPost("/api/admin/name", async (HttpContext c) =>
+        {
+            if (Authenticate(c)?.Owner != true) return Results.Unauthorized();
+            var input = await ReadSmallJson<Dictionary<string, string>>(c, 1024);
+            if (input is null) return Results.BadRequest();
+            Rename(input.GetValueOrDefault("name"));
+            return Results.Json(new { name = GuestOwnerName });
+        });
         app.MapGet("/api/admin/options", (HttpContext c) => Authenticate(c)?.Owner != true ? Results.Unauthorized() : Results.Json(OptionsSnapshot()));
         app.MapPost("/api/admin/options", async (HttpContext c) =>
         {

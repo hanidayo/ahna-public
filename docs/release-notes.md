@@ -10,6 +10,9 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.4에서 달라진 것
+- **이 기기 이름 바꾸기**(Windows·리눅스): 아나 화면 위쪽의 기기 이름을 누르면 이름을 바꿀 수 있어요. 다른 기기에는 새 이름으로 보여요. 비워 두면 컴퓨터 이름으로 돌아가요.
+
 ### 2.3에서 달라진 것
 - 2.2로 업데이트한 뒤 Windows에서 아나가 실행되지 않던 문제(코드 15612)를 고쳤어요.
 
@@ -39,6 +42,7 @@
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
 
+New in 2.4: click this device's name at the top of the Ahna window (Windows, Linux) to rename it.
 New in 2.3: fixes Ahna not starting on Windows after updating to 2.2 (error 15612).
 New in 2.2: a tidier main window (description in the header, Server and "Use this PC as server" buttons under the status, history and received files side by side), a new tray menu, and the Ahna icon now shows in the Windows Share sheet.
 New in 2.1: a new soft "clay" look, Windows notification cards with action buttons, Ahna opens in its own window (WebView2) instead of the browser, and Ahna appears in the Windows Share sheet.
