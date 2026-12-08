@@ -10,6 +10,12 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.2에서 달라진 것
+- **화면 정리**: 위쪽 아나 이름 옆에 짧은 설명이 들어가고, 연결 상태 아래 **[서버 연결]**(지금 연결된 서버 주소를 보고 새 초대 주소로 바꾸기)·**[이 PC를 서버로]** 버튼이 생겼어요. 이 두 가지는 옵션에서 빠졌고, 이 컴퓨터에 연결하기(연결 코드)는 옵션의 기기 추가 쪽으로 옮겼어요.
+- 전송 기록(왼쪽)과 도착한 파일(오른쪽)이 나란히 보여요.
+- 트레이 아이콘 우클릭 메뉴도 새 디자인으로 바뀌었어요.
+- Windows 공유 창에서 아나 아이콘이 보이도록 고쳤어요.
+
 ### 2.1에서 달라진 것
 - **새 디자인(말랑 클레이)**: Windows 알림이 화면 오른쪽 아래 둥근 카드로 바뀌고, 카드에서 바로 [설치]·[열기]·[보기]를 누를 수 있어요. 방해 금지·전체 화면 중에는 Windows 기본 알림으로 조용히 넘어가요. 클립보드·보내기·근처 기기·QR 창과 아나 화면도 같은 느낌으로 바뀌었어요.
 - **아나 전용 창**: Windows에서 아나 화면이 브라우저 대신 아나 창으로 열려요(Windows에 들어 있는 Edge WebView2). 리눅스는 Chrome 계열이 있으면 주소창 없는 앱 창으로 열려요.
@@ -30,6 +36,7 @@
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
 
+New in 2.2: a tidier main window (description in the header, Server and "Use this PC as server" buttons under the status, history and received files side by side), a new tray menu, and the Ahna icon now shows in the Windows Share sheet.
 New in 2.1: a new soft "clay" look, Windows notification cards with action buttons, Ahna opens in its own window (WebView2) instead of the browser, and Ahna appears in the Windows Share sheet.
 
 New in 2.0:
