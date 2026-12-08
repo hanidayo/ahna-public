@@ -32,6 +32,19 @@ internal static class Desktop
         catch { }
     }
 
+    /// 아나 화면을 주소창 없는 앱 창으로: Chrome·Chromium·Edge·Brave의 --app 모드(설치된 것, Flatpak 포함). 없으면 기본 브라우저.
+    public static void OpenApp(string url)
+    {
+        var flag = "--app=" + url;
+        foreach (var name in new[] { "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser" })
+            if (Which(name) is { } browser) { Start(browser, flag); return; }
+        if (Which("flatpak") is { } flatpak)
+            foreach (var id in new[] { "com.google.Chrome", "org.chromium.Chromium", "com.microsoft.Edge", "com.brave.Browser" })
+                if (Directory.Exists("/var/lib/flatpak/app/" + id) || Directory.Exists(Path.Combine(Home, ".local/share/flatpak/app", id)))
+                { Start(flatpak, "run", id, flag); return; }
+        Open(url);
+    }
+
     /// 브라우저로 주소 열기, 파일 관리자로 폴더 열기
     public static void Open(string target)
     {

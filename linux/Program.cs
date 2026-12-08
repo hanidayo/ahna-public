@@ -32,7 +32,7 @@ if (args.Contains("--quit"))
 if (RunningPid() is not null)
 {
     // 이미 켜져 있음: 화면만 엽니다.
-    if (!args.Contains("--background") && File.Exists(urlPath)) Desktop.Open(File.ReadAllText(urlPath).Trim());
+    if (!args.Contains("--background") && File.Exists(urlPath)) Desktop.OpenApp(File.ReadAllText(urlPath).Trim());
     return 0;
 }
 
@@ -102,7 +102,7 @@ server.GuestRequested = ticket => _ = Task.Run(async () =>
 });
 outbound.Start();
 
-if (!args.Contains("--background")) Desktop.Open(server.OwnerUrl);
+if (!args.Contains("--background")) Desktop.OpenApp(server.OwnerUrl);
 // 처음 실행: 초대 주소를 넣도록 화면이 옵션을 엽니다(웹 화면이 알아서).
 
 var stop = new TaskCompletionSource();

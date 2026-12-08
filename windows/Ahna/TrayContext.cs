@@ -122,7 +122,7 @@ internal sealed class TrayContext : ApplicationContext
 					(Image?)null,
 					(EventHandler?)((object? _, EventArgs _) =>
 					{
-						Program.Open(trayContext.server.OwnerUrl);
+						AppWindow.Show(trayContext.server.OwnerUrl);
 					})
 				},
 				{
@@ -232,7 +232,7 @@ internal sealed class TrayContext : ApplicationContext
 			openFromTray.Stop();
 			if (DateTimeOffset.UtcNow - lastNotificationClick > TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime + 200))
 			{
-				Program.Open(trayContext.server.OwnerUrl);
+				AppWindow.Show(trayContext.server.OwnerUrl);
 			}
 		};
 		tray.Disposed += (object? _, EventArgs _) =>
@@ -262,7 +262,7 @@ internal sealed class TrayContext : ApplicationContext
 			}
 			else
 			{
-				Program.Open(trayContext.server.OwnerUrl);
+				AppWindow.Show(trayContext.server.OwnerUrl);
 			}
 		};
 		tray.BalloonTipClicked += async (object? _, EventArgs _) =>
@@ -287,7 +287,7 @@ internal sealed class TrayContext : ApplicationContext
 			else if (trayContext.noticeNotification)
 			{
 				trayContext.noticeNotification = false;
-				Program.Open(trayContext.server.OwnerUrl);
+				AppWindow.Show(trayContext.server.OwnerUrl);
 			}
 			else if (trayContext.nearbyNotification)
 			{
@@ -582,7 +582,7 @@ internal sealed class TrayContext : ApplicationContext
 		}
 		else if (!args.Contains("--background"))
 		{
-			Program.Open(server.OwnerUrl);
+			AppWindow.Show(server.OwnerUrl);
 		}
 	}
 
@@ -659,7 +659,7 @@ internal sealed class TrayContext : ApplicationContext
 		if (array.Length == 0 && paths.Length == 0)
 		{
 			ShowTip("아나", "받을 기기가 없습니다. 다른 기기의 아나에서 이 PC의 연결 코드를 입력하거나, 옵션에서 기기를 추가하세요.", ToolTipIcon.Info);
-			Program.Open(server.OwnerUrl);
+			AppWindow.Show(server.OwnerUrl);
 			return Task.CompletedTask;
 		}
 		// 화면은 SendDialog.cs (기기 카드 목록 · 다크 모드 · 키보드). 받을 기기 목록은 2.5초마다 SendTargets()로 새로 읽습니다.
@@ -715,7 +715,7 @@ internal sealed class TrayContext : ApplicationContext
 				{
 					// 근처 기기: 1회용 링크를 만들어 Bluetooth로 알리고, 확인 숫자와 진행 상황은 아나 창에서 보여 줍니다.
 					nearby.StartSend(selectedTarget.Substring(7), array2);
-					Program.Open(server.OwnerUrl);
+					AppWindow.Show(server.OwnerUrl);
 				}
 				else if (outbound.Owns(selectedTarget))
 				{
@@ -931,7 +931,7 @@ internal sealed class TrayContext : ApplicationContext
 			File.AppendAllText(testLog, "settings-web-opened\n");
 			return;
 		}
-		Program.Open(server.OwnerUrl + "&options=1");
+		AppWindow.Show(server.OwnerUrl + "&options=1");
 	}
 
 	// 웹 화면에서 여는 파일·폴더 선택 창이 브라우저 뒤로 숨지 않도록 보이지 않는 맨 앞 창을 소유자로 씁니다.

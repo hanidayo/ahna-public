@@ -25,6 +25,8 @@
   <ItemGroup>
     <!-- QR 창 (NearbyForms.cs): QR 코드 만들기 · MIT -->
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <!-- 아나 전용 창(브라우저 대신): Windows에 들어 있는 Edge WebView2 -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
   <ItemGroup>
     <!-- GitHub 자동 업데이트 (Updater/UpdateService.cs는 기본 규칙으로 함께 컴파일됩니다) -->
