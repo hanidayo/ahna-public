@@ -11,7 +11,7 @@
 
 import { ADMIN_HTML } from "./admin-page.js";
 
-const VERSION = "2.0";
+const VERSION = "2.1";
 // 앱 파일과 업데이트가 있는 GitHub 저장소 (scripts/set_repo.py가 포크한 저장소로 바꿉니다)
 const UPDATE_REPO = "hanidayo/ahna-public";
 const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/latest`;

@@ -283,8 +283,8 @@
         "SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
         "CODE_SIGN_STYLE" = "Automatic";
         "DEVELOPMENT_TEAM" = "";
-        "MARKETING_VERSION" = "2.0";
-        "CURRENT_PROJECT_VERSION" = "40000";
+        "MARKETING_VERSION" = "2.1";
+        "CURRENT_PROJECT_VERSION" = "40100";
         "CODE_SIGN_ENTITLEMENTS" = "Shared/Ahna.entitlements";
         "SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
         "SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
@@ -304,8 +304,8 @@
         "SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
         "CODE_SIGN_STYLE" = "Automatic";
         "DEVELOPMENT_TEAM" = "";
-        "MARKETING_VERSION" = "2.0";
-        "CURRENT_PROJECT_VERSION" = "40000";
+        "MARKETING_VERSION" = "2.1";
+        "CURRENT_PROJECT_VERSION" = "40100";
         "CODE_SIGN_ENTITLEMENTS" = "Shared/Ahna.entitlements";
       };
       "name" = "Release";

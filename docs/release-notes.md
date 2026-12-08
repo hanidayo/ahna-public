@@ -10,11 +10,15 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.1에서 달라진 것
+- **새 디자인(말랑 클레이)**: Windows 알림이 화면 오른쪽 아래 둥근 카드로 바뀌고, 카드에서 바로 [설치]·[열기]·[보기]를 누를 수 있어요. 방해 금지·전체 화면 중에는 Windows 기본 알림으로 조용히 넘어가요. 클립보드·보내기·근처 기기·QR 창과 아나 화면도 같은 느낌으로 바뀌었어요.
+- **아나 전용 창**: Windows에서 아나 화면이 브라우저 대신 아나 창으로 열려요(Windows에 들어 있는 Edge WebView2). 리눅스는 Chrome 계열이 있으면 주소창 없는 앱 창으로 열려요.
+- **Windows 공유 창에 아나**: 사진·파일의 [공유]에서 아나를 고를 수 있어요. 설치할 때 Windows 확인 창에서 [예]를 한 번 눌러 주세요.
+- 트레이의 클립보드 창도 보낸 뒤 입력칸이 비워져요.
+
 ### 2.0에서 달라진 것
-- **이 PC를 서버로**: 인터넷 서버 없이, 켜 둔 Windows·Mac·리눅스 PC 한 대가 같은 와이파이 안의 서버가 됩니다. 옵션에서 켜면 초대 주소와 QR이 나옵니다. [안내](https://github.com/{REPO}/blob/main/docs/이-PC를-서버로.md)
-- **리눅스판 정식 배포**: SteamOS 데스크톱 모드 등에서 씁니다. 자동 업데이트도 됩니다.
-- 글자 보내기: 보낸 뒤 입력칸이 비워집니다.
-- 서버: 같은 버전을 다시 올려도 바뀐 파일을 알아채고 다시 받아 둡니다.
+- **이 PC를 서버로**: 인터넷 서버 없이, 켜 둔 Windows·Mac·리눅스 PC 한 대가 같은 와이파이 안의 서버가 됩니다. [안내](https://github.com/{REPO}/blob/main/docs/이-PC를-서버로.md)
+- **리눅스판 정식 배포** (SteamOS 데스크톱 모드 등), 자동 업데이트.
 
 처음 실행하면 **초대 주소**(`https://서버/i/초대코드`)를 묻습니다. 서버 관리자에게 받은 주소를 붙여 넣으세요.
 서버를 직접 만들려면 [서버 설치 안내](https://github.com/{REPO}#서버-만들기)를 보세요.
@@ -25,6 +29,8 @@
 ## Ahna {VERSION} (English)
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
+
+New in 2.1: a new soft "clay" look, Windows notification cards with action buttons, Ahna opens in its own window (WebView2) instead of the browser, and Ahna appears in the Windows Share sheet.
 
 New in 2.0:
 - **Use this PC as the server**: a Windows, Mac or Linux PC that stays on becomes the server for your local Wi-Fi — no internet server needed. The invite address carries the PC's self-signed certificate fingerprint (`?pin=`), which every app checks.
