@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
@@ -74,6 +76,32 @@ internal static class PackageIdentity
 			Log(result.IsRegistered ? "등록됨 " + want : "등록 실패: " + result.ErrorText);
 		}
 		catch (Exception e) { Log("등록 오류: " + e.Message); }
+	}
+
+	/// 자동 업데이트로 2.1이 된 PC처럼 아직 인증서를 믿지 않으면: 공유 창에 넣자고 한 번 물어볼 수 있음
+	public static bool CanOffer => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && File.Exists(Package) && File.Exists(Certificate) && !Trusted && !File.Exists(OfferedFlag);
+	static string OfferedFlag => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AhnaOpen", "identity-offered");
+	public static void MarkOffered() { try { File.WriteAllText(OfferedFlag, DateTimeOffset.Now.ToString("O")); } catch { } }
+
+	/// 관리자 확인(Windows 창) 한 번으로 아나 서명 인증서를 믿게 하고, 이어서 등록. 취소하면 false.
+	public static async Task<bool> TrustAsync()
+	{
+		var psi = new ProcessStartInfo("powershell.exe")
+		{
+			UseShellExecute = true,
+			Verb = "runas",
+			WindowStyle = ProcessWindowStyle.Hidden,
+			Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"Import-Certificate -FilePath '{Certificate}' -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null\""
+		};
+		try
+		{
+			using var process = Process.Start(psi);
+			if (process is not null) await process.WaitForExitAsync();
+		}
+		catch (Win32Exception) { return false; } // [아니요]
+		if (!Trusted) return false;
+		await EnsureAsync();
+		return true;
 	}
 
 	/// 제거할 때

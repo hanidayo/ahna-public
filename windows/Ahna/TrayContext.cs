@@ -245,6 +245,24 @@ internal sealed class TrayContext : ApplicationContext
 				})
 			};
 			updater.Start();
+			// 자동 업데이트로 받은 PC: Windows 공유 창에 아나를 넣을지 한 번 물어봅니다(설치 프로그램을 다시 돌리지 않아도 되게).
+			_ = Task.Run(async () =>
+			{
+				await Task.Delay(TimeSpan.FromSeconds(20));
+				if (!PackageIdentity.CanOffer) return;
+				trayContext.dispatcher.BeginInvoke(() =>
+				{
+					if (!NotifyCard.CanShow) return;
+					PackageIdentity.MarkOffered();
+					NotifyCard.Show(new NotifyCard.Spec(NotifyCard.Kind.Notice, "아나 · Windows 공유 창", "사진·파일의 [공유]에서 아나를 고를 수 있게 할까요? 다음에 뜨는 Windows 확인 창에서 [예]를 누르면 돼요.",
+						Primary: "넣기", OnPrimary: () => _ = Task.Run(async () =>
+						{
+							bool ok = await PackageIdentity.TrustAsync();
+							trayContext.dispatcher.BeginInvoke(() => trayContext.ShowNotification(5000, "아나 · Windows 공유 창", ok ? "이제 공유 창에서 아나를 고를 수 있어요." : "넣지 않았어요. 나중에 설치 파일(Ahna-Setup.exe)을 다시 실행해도 돼요.", ToolTipIcon.Info));
+						}),
+						Secondary: "안 함", OnSecondary: () => { }, TimeoutMs: 30000), UiTheme.ReadDarkMode());
+				});
+			});
 		}
 		DateTimeOffset lastNotificationClick = DateTimeOffset.MinValue;
 		System.Windows.Forms.Timer openFromTray = new System.Windows.Forms.Timer
