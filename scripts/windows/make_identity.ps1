@@ -46,8 +46,16 @@ New-Item -ItemType Directory -Force $out | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makeappx 실패" }
 
 $pfxPath = Join-Path $work "sign.pfx"
-[IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($Pfx))
-$cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $Password)
+try {
+  [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String(($Pfx -replace '\s', '')))
+  $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $Password.Trim())
+} catch {
+  # 서명이 안 돼도 나머지 빌드는 계속합니다(공유 창 등록만 빠짐).
+  Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+  $hint = if ($Password.Length -gt 200) { "WINDOWS_SIGN_PASSWORD에 비밀번호 대신 인증서 글자(긴 값)가 들어간 것 같습니다." } elseif ($Password.Length -eq 0) { "WINDOWS_SIGN_PASSWORD가 비어 있습니다." } else { "WINDOWS_SIGN_PASSWORD가 인증서를 만들 때 정한 비밀번호와 다릅니다(길이 $($Password.Length)자)." }
+  Write-Host "::warning::Windows 서명 인증서를 열지 못해 공유 창 등록을 건너뜁니다. $hint ($($_.Exception.Message.Trim()))"
+  exit 0
+}
 if ($cert.Subject -ne "CN=Ahna Open Source") { throw "서명 인증서의 주체가 CN=Ahna Open Source가 아닙니다(지금: $($cert.Subject)). 인증서 만들기 창으로 다시 만들어 주세요." }
 & $signtool sign /fd SHA256 /f $pfxPath /p $Password "$out\Ahna.msix" | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "signtool 실패" }
