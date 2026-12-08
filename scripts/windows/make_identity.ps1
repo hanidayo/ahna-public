@@ -23,15 +23,26 @@ $manifest = Get-Content (Join-Path $root "windows\identity\AppxManifest.xml") -R
 $manifest = $manifest -replace 'Version="0\.0\.0\.0"', "Version=""$full"""
 [IO.File]::WriteAllText("$work\pkg\AppxManifest.xml", $manifest, (New-Object Text.UTF8Encoding $false))
 
-# 아이콘: icons/AppIcon.png에서 크기별로
+# 아이콘: icons/AppIcon.png에서 크기·배율별로 (공유 창은 targetsize·altform-unplated 아이콘을 씀 → resources.pri 필요)
 Add-Type -AssemblyName System.Drawing
 $src = [Drawing.Image]::FromFile((Join-Path $root "icons\AppIcon.png"))
-foreach ($item in @(@("StoreLogo.png", 50), @("Square44x44Logo.png", 44), @("Square150x150Logo.png", 150))) {
-  $bmp = New-Object Drawing.Bitmap $item[1], $item[1]
+function Save-Icon([string]$name, [int]$size) {
+  $bmp = New-Object Drawing.Bitmap $size, $size
   $g = [Drawing.Graphics]::FromImage($bmp)
   $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-  $g.DrawImage($src, 0, 0, $item[1], $item[1]); $g.Dispose()
-  $bmp.Save("$work\pkg\Assets\$($item[0])", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+  $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+  $g.DrawImage($src, 0, 0, $size, $size); $g.Dispose()
+  $bmp.Save("$work\pkg\Assets\$name", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+}
+foreach ($scale in @(100, 125, 150, 200, 400)) {
+  Save-Icon "StoreLogo.scale-$scale.png" ([int](50 * $scale / 100))
+  Save-Icon "Square44x44Logo.scale-$scale.png" ([int](44 * $scale / 100))
+  Save-Icon "Square150x150Logo.scale-$scale.png" ([int](150 * $scale / 100))
+}
+foreach ($t in @(16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)) {
+  Save-Icon "Square44x44Logo.targetsize-$t.png" $t
+  Save-Icon "Square44x44Logo.targetsize-${t}_altform-unplated.png" $t
+  Save-Icon "Square44x44Logo.targetsize-${t}_altform-lightunplated.png" $t
 }
 $src.Dispose()
 
@@ -39,6 +50,11 @@ $src.Dispose()
 $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending | Select-Object -First 1
 $makeappx = Join-Path $kit.FullName "x64\makeappx.exe"
 $signtool = Join-Path $kit.FullName "x64\signtool.exe"
+
+$makepri = Join-Path $kit.FullName "x64\makepri.exe"
+& $makepri createconfig /cf "$work\priconfig.xml" /dq ko-KR /pv 10.0.0 /o | Out-Host
+& $makepri new /pr "$work\pkg" /cf "$work\priconfig.xml" /mn "$work\pkg\AppxManifest.xml" /of "$work\pkg\resources.pri" /o | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Host "::warning::makepri 실패 — 공유 창 아이콘이 안 보일 수 있습니다" }
 
 $out = Join-Path $AppDir "identity"
 New-Item -ItemType Directory -Force $out | Out-Null

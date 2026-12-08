@@ -55,7 +55,7 @@ function render(s) {
   const host = s.hostName || '컴퓨터';
   if (s.owner) setStatus(nasOnline(s.remoteStatus), nasShort(s.remoteStatus) + ' · ' + (s.hostName || s.name));
   else setStatus(true, '연결됨 · ' + host);
-  $('ownerPanel').hidden = !s.owner; $('windowsSend').hidden = !s.owner; $('browserSend').hidden = s.owner; $('settings').hidden = !s.owner;
+  $('ownerPanel').hidden = !s.owner; document.querySelector('.serverActions').hidden = !s.owner; $('windowsSend').hidden = !s.owner; $('browserSend').hidden = s.owner; $('settings').hidden = !s.owner;
   $('receivedPanel').hidden = !s.owner;
   $('sendTitle').textContent = s.owner ? '보내기' : host + '로 보내기';
   $('inboxLabel').textContent = s.owner ? '보낼 준비가 된 파일' : '도착한 파일';
@@ -71,7 +71,7 @@ function render(s) {
     renderOutbound(s.outbound);
     if (isOpen()) renderLinked(s);
     if (openOptionsWhenReady) { openOptionsWhenReady = false; openOptions(); }
-    if (!joinChecked) { joinChecked = true; api('/api/admin/options').then(o => { if (o.ahna && !o.remoteKeySaved && !isOpen()) { openOptions().then(() => $('optNasKey').focus()); } }).catch(() => {}); }
+    if (!joinChecked) { joinChecked = true; refreshLan(); api('/api/admin/options').then(o => { if (o.ahna && !o.remoteKeySaved && !isOpen()) openServer(); }).catch(() => {}); }
   }
   renderClipboard(s);
   $('inbox').replaceChildren(); $('itemCount').textContent = s.items.length;
@@ -608,6 +608,7 @@ let lan = null, lanBusy = false;
 function fillLan(l) {
   lan = l;
   setSwitch('optLanSwitch', l.enabled);
+  $('lanOpen').classList.toggle('on', !!l.enabled); $('lanOpen').textContent = l.enabled ? '이 PC를 서버로 · 켜짐' : '이 PC를 서버로';
   $('optLanBody').hidden = !l.enabled;
   $('optLanInvite').value = l.invite || '';
   if (l.qr) { $('optLanQr').src = l.qr; $('optLanQr').hidden = false; } else $('optLanQr').hidden = true;
@@ -617,7 +618,7 @@ function fillLan(l) {
     : !l.invite ? '이 PC가 연결된 네트워크를 찾지 못했습니다. 와이파이·랜선 연결을 확인하세요.'
     : (l.joined ? '켜짐 · 이 PC도 연결됨 · ' : '켜짐 · ') + l.address + ' · 공유기에서 이 PC의 IP를 고정해 두면 주소가 바뀌지 않습니다.';
 }
-async function refreshLan() { try { fillLan(await api('/api/admin/lan')); } catch { $('optLan').hidden = true; } }
+async function refreshLan() { try { fillLan(await api('/api/admin/lan')); } catch { $('lanOpen').hidden = true; } }
 async function lanAction(body, done) {
   if (lanBusy) return; lanBusy = true; optionsError('');
   try { fillLan(await api('/api/admin/lan', body)); if (done) message(done); fillOptions(await api('/api/admin/options')); }
@@ -876,3 +877,36 @@ $('optNearMode').addEventListener('keydown', e => {
   const i = Math.max(0, buttons.indexOf(document.activeElement));
   buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length]?.click();
 });
+
+/* 서버 연결 창 (위쪽 [서버 연결]): 지금 서버 주소를 보여 주고, 새 초대 주소로 연결합니다. */
+function showServerNow(o) {
+  $('serverNowUrl').textContent = o.remoteUrl || '연결된 서버 없음';
+  $('serverNowState').textContent = o.remoteStatus || '';
+}
+async function openServer() {
+  $('serverError').hidden = true; $('serverInvite').value = '';
+  try { showServerNow(await api('/api/admin/options')); } catch (e) { $('serverError').textContent = e.message; $('serverError').hidden = false; }
+  if (!$('serverDialog').open) $('serverDialog').showModal();
+  setTimeout(() => $('serverInvite').focus(), 30);
+}
+$('serverOpen').onclick = () => openServer();
+$('serverClose').onclick = () => $('serverDialog').close();
+$('serverInvite').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('serverJoin').click(); } });
+$('serverJoin').onclick = async () => {
+  const invite = $('serverInvite').value.trim();
+  if (!invite) { $('serverInvite').focus(); return; }
+  $('serverJoin').disabled = true; $('serverError').hidden = true;
+  try {
+    const o = await api('/api/admin/options');
+    const body = { savePath: o.savePath, notifications: o.notifications, recipientSavedNotifications: o.recipientSavedNotifications, remoteUrl: o.remoteUrl || '', nasKey: invite };
+    if (o.integrationsAvailable) { body.startup = o.startup; body.explorerMenu = o.explorerMenu; }
+    showServerNow(await api('/api/admin/options', body));
+    $('serverDialog').close();
+    message('서버에 연결했습니다.');
+    await refresh();
+  } catch (e) { $('serverError').textContent = e.message; $('serverError').hidden = false; }
+  finally { $('serverJoin').disabled = false; }
+};
+/* 이 PC를 서버로 창 (위쪽 버튼) */
+$('lanOpen').onclick = () => { refreshLan(); if (!$('lanDialog').open) $('lanDialog').showModal(); };
+$('lanClose').onclick = () => $('lanDialog').close();

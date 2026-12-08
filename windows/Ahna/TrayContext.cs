@@ -222,7 +222,7 @@ internal sealed class TrayContext : ApplicationContext
 				}
 			}
 		};
-		foreach (ToolStripItem item in contextMenuStrip.Items) if(item is ToolStripMenuItem) item.Padding = new Padding(4, 6, 4, 6);
+		ClayMenu.Apply(contextMenuStrip); // 시안 A 메뉴 모양
 		tray.ContextMenuStrip = contextMenuStrip;
 		if (testIndex >= 0)
 		{
