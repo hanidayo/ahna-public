@@ -10,6 +10,9 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.6에서 달라진 것
+- **iPhone 공유 메뉴로 보낸 것도 전송 기록에**: 사진 앱 등에서 [공유] → 아나로 보낸 파일·글자가 아나 앱의 전송 기록에 나타나요(앱을 열면 가져옴). 근처 기기로 보낸 것도 포함해요.
+
 ### 2.5에서 달라진 것
 - **지난 글자 다시 복사**: 보낸 글자와 받은 글자가 최근 30개까지 남아, 보낸 기기에서도 언제든 다시 복사할 수 있어요. Windows·리눅스·Mac은 클립보드 칸의 ‘최근 글자’, iPhone·Android는 전송 기록에 [복사] 버튼이 생겼어요. 전송 기록을 지우면 함께 지워져요.
 
@@ -45,6 +48,7 @@
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
 
+New in 2.6: files and texts sent from the iPhone Share sheet now show up in the Ahna app's transfer history.
 New in 2.5: sent and received texts stay (latest 30) and can be copied again from any device, including the one that sent them.
 New in 2.4: click this device's name at the top of the Ahna window (Windows, Linux) to rename it.
 New in 2.3: fixes Ahna not starting on Windows after updating to 2.2 (error 15612).

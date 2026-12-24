@@ -67,7 +67,7 @@ struct HomeView: View {
         .task { await updater.check() }
         // 수신(MobileHTTPHost)과 Bluetooth는 앱이 화면에 있을 때만 동작합니다.
         .onChange(of: phase) { _, value in
-            if value == .active { host.start(); nearby.setForeground(true) }
+            if value == .active { host.start(); nearby.setForeground(true); TransferLog.shared.mergeShared() }
             else if value == .background { host.stop(); nearby.setForeground(false) }
         }
         .onChange(of: client.deviceNameStatus) { _, _ in nearby.refreshName() }

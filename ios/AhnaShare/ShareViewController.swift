@@ -187,9 +187,9 @@ enum SharedText {
                     let state = (statusResponse as? HTTPURLResponse)?.statusCode == 200 ? info?["state"] as? String ?? "" : "gone"
                     switch state {
                     case "transferring": self.phase = .sending((info?["completed"] as? NSNumber)?.intValue ?? 0, files.count)
-                    case "done": self.phase = .done; finished(); return
+                    case "done": self.phase = .done; self.logSent(files, to: device.name); finished(); return
                     case "declined", "expired": self.phase = .declined; return
-                    case "gone": if case .sending = self.phase { self.phase = .done; finished() } else { self.phase = .declined }; return
+                    case "gone": if case .sending = self.phase { self.phase = .done; self.logSent(files, to: device.name); finished() } else { self.phase = .declined }; return
                     default:
                         if Date().timeIntervalSince(started) > 30 { self.cancelDrop(); self.phase = .declined; return }
                     }
@@ -199,6 +199,10 @@ enum SharedText {
                 self.cancelDrop(); self.phase = .failed(error.localizedDescription)
             }
         }
+    }
+    /// 근처 기기로 보낸 파일도 본체 앱의 전송 기록에 남기기
+    private func logSent(_ files: [PendingFile], to name: String) {
+        for file in files { TransferLog.shared.record(sent: true, name: file.url.lastPathComponent, device: name, bytes: file.bytes) }
     }
     func reset() { task?.cancel(); task = nil; if case .waiting = phase { cancelDrop() }; if case .uploading = phase { cancelDrop() }; phase = .idle }
     private func cancelDrop() {
