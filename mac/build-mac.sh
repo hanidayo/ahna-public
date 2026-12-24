@@ -24,6 +24,9 @@ cp -R Backend dist/AhnaOpen.app/Contents/Resources/
 while IFS= read -r -d '' binary; do
   if file -b "$binary" | grep -q 'Mach-O'; then
     chmod 755 "$binary"
+    # 받은 런타임 파일의 수정 시각이 미래면 codesign이 "timestamps differ … check your system clock"로 멈춤
+    touch "$binary"
+    codesign --remove-signature "$binary" 2>/dev/null || true
     codesign --force --sign - --timestamp=none "$binary"
   fi
 done < <(find dist/AhnaOpen.app/Contents/Resources/Backend -type f -print0)
