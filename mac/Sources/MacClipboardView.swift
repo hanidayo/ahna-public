@@ -90,7 +90,7 @@ import AppKit
             if !receiver.clipboardSupported {
                 hint("Mac 수신 서비스를 확인하는 중입니다. 계속 표시되면 수신 구성요소도 함께 업데이트하세요.")
             }
-            Text("받은 글자")
+            Text("최근 글자")
                 .font(.system(size: 12, weight: .bold)).foregroundColor(MacTheme.muted)
                 .padding(.top, 8)
             ScrollView {
@@ -98,14 +98,14 @@ import AppKit
                     let list = entries
                     ForEach(list) { entry in row(entry, isLast: entry.id == list.last?.id) }
                     if list.isEmpty {
-                        Text("아직 받은 글자가 없습니다.")
+                        Text("아직 주고받은 글자가 없습니다.")
                             .font(.system(size: 12)).foregroundColor(MacTheme.faint)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                     }
                 }
             }
-            Text("⌘C로 복사 → 붙여넣기 → 글자 보내기(최대 64 KB). 받은 글자는 복사한 뒤 ⌘V로 붙여넣으세요. 최근 20개를 최대 24시간 보관하며, 글자를 보관하는 컴퓨터의 아나가 종료되면 지워집니다.")
+            Text("⌘C로 복사 → 붙여넣기 → 글자 보내기(최대 64 KB). 보내고 받은 글자 최근 30개가 남아 언제든 다시 복사할 수 있어요. 복사한 뒤 ⌘V로 붙여넣으세요.")
                 .font(.system(size: 11.5)).foregroundColor(MacTheme.faint)
                 .fixedSize(horizontal: false, vertical: true)
         }

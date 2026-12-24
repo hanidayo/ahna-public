@@ -676,7 +676,7 @@ private final class MobileHTTPRequest {
     func stop() { foreground = false; relay?.stop(); relay = nil; engine?.stop(); direct?.stop(); active = false; remoteStatus = "앱을 다시 열면 서버에 연결됩니다." }
     func refresh() { engine?.snapshot { [weak self] running, peers, files, clips in Task { @MainActor in
         guard let self else { return }; self.active = running; self.peers = peers; self.files = files; self.clips = clips; self.status = running ? "연결을 받을 수 있습니다." : "서버 수신 준비 중…"
-        for clip in clips { TransferLog.shared.record(sent: false, name: "글자", device: clip.0, bytes: Int64(clip.1.utf8.count), preview: TransferLog.preview(clip.1), key: "hostclip:" + clip.3) }
+        for clip in clips { TransferLog.shared.record(sent: false, name: "글자", device: clip.0, bytes: Int64(clip.1.utf8.count), text: clip.1, key: "hostclip:" + clip.3) }
     } } }
     /// 상대 기기가 이 기기와 연결하면서 넘겨준 그 기기 쪽 연결. 본체 앱이 추가한 기기로 저장합니다.
     var reverseReceived: (@MainActor (ReverseCredential) -> Void)?

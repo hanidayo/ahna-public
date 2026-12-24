@@ -171,10 +171,10 @@ internal sealed class ClipboardForm : Form
 		{
 			AutoScroll = true,
 			TabStop = false,
-			AccessibleName = "받은 글자",
+			AccessibleName = "최근 글자",
 			AccessibleRole = AccessibleRole.List
 		};
-		inboxEmpty = new EmptyNote(this, "아직 받은 글자가 없습니다", "다른 기기에서 글자를 보내면 여기에 바로 표시됩니다.")
+		inboxEmpty = new EmptyNote(this, "아직 주고받은 글자가 없습니다", "보내거나 받은 글자가 여기에 남아 언제든 다시 복사할 수 있어요.")
 		{
 			Visible = false
 		};
@@ -420,7 +420,7 @@ internal sealed class ClipboardForm : Form
 		ClipboardMessage[] messages;
 		try
 		{
-			messages = server.ClipboardInbox();
+			messages = server.RecentTexts();
 		}
 		catch
 		{
@@ -434,7 +434,7 @@ internal sealed class ClipboardForm : Form
 		bool firstLoad = messageIds == null;
 		messageIds = ids;
 		// 창이 열려 있는 동안 새로 도착한 글자는 잠시 강조합니다 (목록은 최신순).
-		ClipboardMessage? arrived = firstLoad ? null : messages.FirstOrDefault((ClipboardMessage m) => !knownMessages.Contains(m.Id));
+		ClipboardMessage? arrived = firstLoad ? null : messages.FirstOrDefault((ClipboardMessage m) => m.Target != "send" && !knownMessages.Contains(m.Id));
 		knownMessages = new HashSet<string>(messages.Select((ClipboardMessage m) => m.Id));
 		string? focusedId = receivedCards.FirstOrDefault((ReceivedCard c) => c.ContainsFocus)?.Id;
 		inboxPanel.SuspendLayout();
@@ -497,10 +497,10 @@ internal sealed class ClipboardForm : Form
 
 	private void CopyMessage(string id)
 	{
-		ClipboardMessage? message = server.FindClipboard(id);
+		ClipboardMessage? message = server.FindRecentText(id);
 		if (message is null)
 		{
-			SetStatus("보관 기간이 지나 지워진 글자입니다.", error: true);
+			SetStatus("목록에서 지워진 글자입니다.", error: true);
 			RefreshInbox(force: true);
 			return;
 		}
@@ -832,7 +832,7 @@ internal sealed class ClipboardForm : Form
 		int subtitleHeight = LineHeight(bodyFont);
 		int top = pad + (tile - titleHeight - S(2) - subtitleHeight) / 2;
 		TextRenderer.DrawText(g, "클립보드", titleFont, new Rectangle(textLeft, top, textWidth, titleHeight), palette.Text, LineFlags);
-		TextRenderer.DrawText(g, "글자를 다른 기기로 보내고, 받은 글자를 복사합니다", bodyFont, new Rectangle(textLeft, top + titleHeight + S(2), textWidth, subtitleHeight), palette.Muted, LineFlags);
+		TextRenderer.DrawText(g, "글자를 다른 기기로 보내고, 주고받은 글자를 다시 복사합니다", bodyFont, new Rectangle(textLeft, top + titleHeight + S(2), textWidth, subtitleHeight), palette.Muted, LineFlags);
 		TextRenderer.DrawText(g, "받을 기기", labelFont, deviceLabelRect, palette.Muted, LineFlags);
 		// 보낼 글자 + 오른쪽에 크기 (64 KB를 넘으면 빨간색)
 		int counterWidth = TextRenderer.MeasureText(counterText, smallFont, default(Size), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
@@ -840,7 +840,7 @@ internal sealed class ClipboardForm : Form
 		TextRenderer.DrawText(g, "보낼 글자", labelFont, new Rectangle(draftLabelRect.Left, draftLabelRect.Top, Math.Max(0, draftLabelRect.Width - counterWidth - S(8)), draftLabelRect.Height), palette.Muted, LineFlags);
 		TextRenderer.DrawText(g, counterText, smallFont, counterRect, draftBytes > TransferServer.MaxClipboardBytes ? palette.Danger : palette.Faint, LineFlags);
 		// 받은 글자 + 개수
-		const string inboxTitle = "받은 글자";
+		const string inboxTitle = "최근 글자";
 		int inboxTitleWidth = TextRenderer.MeasureText(inboxTitle, labelFont, default(Size), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
 		TextRenderer.DrawText(g, inboxTitle, labelFont, inboxLabelRect, palette.Muted, LineFlags);
 		if (receivedCards.Count > 0)
@@ -848,7 +848,7 @@ internal sealed class ClipboardForm : Form
 			int countLeft = inboxLabelRect.Left + inboxTitleWidth + S(8);
 			TextRenderer.DrawText(g, receivedCards.Count + "개", smallFont, new Rectangle(countLeft, inboxLabelRect.Top, Math.Max(0, inboxLabelRect.Right - countLeft), inboxLabelRect.Height), palette.Faint, LineFlags);
 		}
-		TextRenderer.DrawText(g, "최근 20개 · 최대 24시간 보관 · 아나를 종료하면 지워집니다", smallFont, inboxNoteRect, palette.Faint, LineFlags);
+		TextRenderer.DrawText(g, "보내고 받은 글자 최근 30개 · 전송 기록을 초기화하면 지워집니다", smallFont, inboxNoteRect, palette.Faint, LineFlags);
 	}
 
 	private void ApplyTheme()
@@ -1282,6 +1282,7 @@ internal sealed class ClipboardForm : Form
 			this.owner = owner;
 			Id = message.Id;
 			sender = string.IsNullOrWhiteSpace(message.Sender) ? "기기" : message.Sender;
+			if (message.Target == "send") sender = "보냄 → " + sender;
 			when = When(message.Created);
 			preview = Preview(message.Text);
 			SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);

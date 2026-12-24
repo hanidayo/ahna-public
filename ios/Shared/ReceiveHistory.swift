@@ -33,9 +33,9 @@ import Combine
     }
 }
 
-/// 전송 기록: 이 기기에서 보내고 받은 파일·글자 (최근 30개)
+/// 전송 기록: 이 기기에서 보내고 받은 파일·글자 (최근 30개). 글자는 text에 전체를 남겨 다시 복사할 수 있습니다.
 @MainActor final class TransferLog: ObservableObject {
-    struct Entry: Codable, Identifiable { var id: String; var at: Date; var sent: Bool; var name: String; var device: String; var bytes: Int64; var preview: String? }
+    struct Entry: Codable, Identifiable { var id: String; var at: Date; var sent: Bool; var name: String; var device: String; var bytes: Int64; var preview: String?; var text: String? }
     static let shared = TransferLog()
     @Published private(set) var entries: [Entry]
     private let defaults = UserDefaults.standard
@@ -50,9 +50,9 @@ import Combine
         return line.count > 80 ? String(line.prefix(80)) + "…" : line
     }
     /// key: 같은 일을 두 번 적지 않도록(예: 받은 글자 ID)
-    func record(sent: Bool, name: String, device: String, bytes: Int64, preview: String? = nil, key: String? = nil) {
+    func record(sent: Bool, name: String, device: String, bytes: Int64, preview: String? = nil, text: String? = nil, key: String? = nil) {
         if let key { guard !seen.contains(key) else { return }; seen.append(key); if seen.count > 512 { seen.removeFirst(seen.count - 512) } }
-        entries.insert(Entry(id: UUID().uuidString, at: Date(), sent: sent, name: name, device: device, bytes: bytes, preview: preview), at: 0)
+        entries.insert(Entry(id: UUID().uuidString, at: Date(), sent: sent, name: name, device: device, bytes: bytes, preview: preview ?? text.map(Self.preview), text: text), at: 0)
         entries = Array(entries.prefix(30)); persist()
     }
     func seenKey(_ key: String) -> Bool { seen.contains(key) }

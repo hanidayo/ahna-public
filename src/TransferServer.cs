@@ -21,6 +21,9 @@ public sealed class TransferServer : IAsyncDisposable
     readonly ConcurrentDictionary<string, ShareItem> shares = new();
     readonly SemaphoreSlim uploads = new(2, 2);
     readonly List<HistoryItem> history;
+    /// 최근에 보내고 받은 글자(최근 30개, texts.json) — 클립보드 칸에서 다시 복사
+    readonly List<HistoryItem> texts;
+    const int MaxTexts = 30;
     readonly Dictionary<string, (int Count, DateTimeOffset Since)> attempts = new();
     int globalAttempts;
     DateTimeOffset attemptWindow = DateTimeOffset.UtcNow;
@@ -127,6 +130,8 @@ public sealed class TransferServer : IAsyncDisposable
         Lan = new LanServer(data);
         Settings.RemoteEnabled = !string.IsNullOrEmpty(Settings.RemoteKeyProtected) && Settings.RemoteUrl.Length > 0;
         if(history.Count>20) history.RemoveRange(20,history.Count-20);
+        try { texts = File.Exists(Path.Combine(data, "texts.json")) ? JsonSerializer.Deserialize<List<HistoryItem>>(File.ReadAllText(Path.Combine(data, "texts.json")), Util.Json) ?? [] : []; } catch (JsonException) { texts = []; }
+        texts.RemoveAll(t => t.Text is null); if (texts.Count > MaxTexts) texts.RemoveRange(MaxTexts, texts.Count - MaxTexts);
         // Only our own transient folder is cleaned, never the receive directory.
         var cache = Path.Combine(data, "outbox");
         Directory.CreateDirectory(cache);
@@ -307,7 +312,10 @@ public sealed class TransferServer : IAsyncDisposable
     }
     /// 읽은 공지 지우기
     public void DeleteAnnouncement(string id) { lock (noticeGate) { var st = NoticeStore(); if (!st.Read.ContainsKey(id) || !st.Deleted.Add(id)) return; SaveNoticeStore(); } }
-    public void ClearHistory() { lock(gate) { history.Clear(); Util.SaveJson(Path.Combine(data,"history.json"),history); } }
+    public void ClearHistory() { lock(gate) { history.Clear(); Util.SaveJson(Path.Combine(data,"history.json"),history); texts.Clear(); Util.SaveJson(Path.Combine(data,"texts.json"),texts); } }
+    /// 최근 글자(보냄·받음, 최신순). Target은 "send" 또는 "receive", Sender는 상대 기기 이름.
+    public ClipboardMessage[] RecentTexts() { lock (gate) return texts.Select(t => new ClipboardMessage(t.Id, t.Text!, t.Device, t.Direction, t.At)).ToArray(); }
+    public ClipboardMessage? FindRecentText(string id) => RecentTexts().FirstOrDefault(x => x.Id == id);
     public HistoryItem[] HistorySnapshot() { lock(gate) return history.Take(20).ToArray(); }
     public void SaveSettings(Preferences settings)
     {
@@ -326,13 +334,20 @@ public sealed class TransferServer : IAsyncDisposable
     }
     /// 전송 기록에 보일 글자 미리보기(한 줄, 앞 80자)
     public static string TextPreview(string text) { var line = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); return line.Length > 80 ? line[..80] + "…" : line; }
-    void Record(string direction, string name, long bytes, Device device, string status, string? preview = null)
+    void Record(string direction, string name, long bytes, Device device, string status, string? preview = null, string? text = null)
     {
         lock (gate)
         {
-            history.Insert(0, new(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, direction, name, bytes, device.Name, status, device.Id, preview));
+            var item = new HistoryItem(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, direction, name, bytes, device.Name, status, device.Id, preview, text);
+            history.Insert(0, item);
             if (history.Count > 20) history.RemoveRange(20, history.Count - 20);
             Util.SaveJson(Path.Combine(data, "history.json"), history);
+            if (text is not null)
+            {
+                texts.Insert(0, item);
+                if (texts.Count > MaxTexts) texts.RemoveRange(MaxTexts, texts.Count - MaxTexts);
+                Util.SaveJson(Path.Combine(data, "texts.json"), texts);
+            }
         }
     }
     void SaveNativeSessions()
@@ -438,9 +453,10 @@ public sealed class TransferServer : IAsyncDisposable
             var items = shares.Values.Where(x => (d.Owner || x.Target == d.Id) && now - x.Created < TimeSpan.FromHours(24)).OrderByDescending(x => x.Created).Select(x => new { x.Id, x.Name, x.Bytes, x.Target }).ToArray();
             HistoryItem[] recent; lock (gate) recent = history.Where(h => d.Owner || h.Session == d.Id).Take(20).ToArray();
             var clipboard = ClipboardInbox(d.Owner ? "windows" : d.Id).Select(x => new { x.Id, x.Sender, x.Bytes, x.Created });
+            object[] recentTexts; lock (gate) recentTexts = texts.Where(t => d.Owner || t.Session == d.Id).Select(t => (object)new { t.Id, t.At, t.Direction, t.Device, t.Bytes, t.Preview }).ToArray();
             // 같은 네트워크 직접 전송: 앱(native) 세션이 direct=1로 물으면 연결용 키·포트·주소를 알려 줍니다.
             var directOffer = d.Native && !d.Owner && c.Request.Query["direct"].ToString() == "1" && c.Request.Cookies.TryGetValue("ahna", out var sessionToken) ? direct?.Offer(sessionToken ?? "") : null;
-            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, ownName = d.Owner ? GuestOwnerName : null, platform = PlatformName, owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, history = recent, maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
+            return Results.Json(new { id = d.Id, name = d.Name, version = AppVersion, hostName = Environment.MachineName, ownName = d.Owner ? GuestOwnerName : null, platform = PlatformName, owner = d.Owner, pin = d.Owner ? Pin : null, urls = d.Owner ? Addresses.Concat(Settings.RemoteEnabled?new[]{Settings.RemoteUrl}:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [], remoteStatus = d.Owner ? RemoteStatus : null, savePath = d.Owner ? Settings.SavePath : null, devices, items, clipboard, maxClipboardBytes = MaxClipboardBytes, texts = recentTexts, history = recent.Select(h => new { h.Id, h.At, h.Direction, h.Name, h.Bytes, h.Device, h.Status, h.Session, h.Preview, copyable = h.Text is not null }), maxFile = MaxFile, outbound = d.Owner ? ExternalDevices?.Snapshot() : null, peers, announcements = d.Owner ? Announcements() : null, direct = directOffer });
         });
         app.MapPost("/api/logout", (HttpContext c) => { if (c.Request.Cookies.TryGetValue("ahna", out var t)) sessions.TryRemove(t, out _);SaveNativeSessions(); c.Response.Cookies.Delete("ahna"); return Results.Ok(); });
         app.MapPost("/api/upload", (Delegate)Upload);
@@ -481,6 +497,14 @@ public sealed class TransferServer : IAsyncDisposable
         });
         app.MapPost("/api/admin/announcements/{id}/read", (string id, HttpContext c) => { if (Authenticate(c)?.Owner != true) return Results.Unauthorized(); ReadAnnouncement(id); return Results.Ok(); });
         app.MapPost("/api/admin/announcements/{id}/delete", (string id, HttpContext c) => { if (Authenticate(c)?.Owner != true) return Results.Unauthorized(); DeleteAnnouncement(id); return Results.Ok(); });
+        // 지난 기록의 글자 다시 복사(그 기록을 남긴 기기·이 PC만)
+        app.MapGet("/api/history/{id}/text", (string id, HttpContext c) =>
+        {
+            if (Authenticate(c) is not { } d) return Results.Unauthorized();
+            string? text; lock (gate) text = texts.Concat(history).FirstOrDefault(h => h.Id == id && (d.Owner || h.Session == d.Id))?.Text;
+            c.Response.Headers.CacheControl = "no-store";
+            return text is null ? Results.NotFound() : Results.Text(text, "text/plain; charset=utf-8");
+        });
         app.MapPost("/api/admin/history/clear", (HttpContext c) => { if(Authenticate(c)?.Owner != true) return Results.Unauthorized(); ClearHistory(); return Results.Ok(); });
         app.MapPost("/api/admin/settings", (HttpContext c) => { if (Authenticate(c)?.Owner != true) return Results.Unauthorized(); SettingsRequested?.Invoke(); return Results.Ok(); });
         app.MapGet("/api/version", () => Results.Json(new { version = AppVersion }));
@@ -799,16 +823,16 @@ public sealed class TransferServer : IAsyncDisposable
     }
     // Used by the host's outbound client so files and text from added devices show up
     // in the same history and clipboard lists as everything else.
-    public void RecordExternal(string direction, string name, long bytes, string deviceId, string deviceName, string status, bool notify = false, string? preview = null)
+    public void RecordExternal(string direction, string name, long bytes, string deviceId, string deviceName, string status, bool notify = false, string? preview = null, string? text = null)
     {
-        Record(direction, name, bytes, new Device(deviceId, deviceName, false), status, preview);
+        Record(direction, name, bytes, new Device(deviceId, deviceName, false), status, preview, text);
         if (notify && direction == "receive") { try { Received?.Invoke($"{deviceName} · {name}"); } catch { } }
     }
     public void AddExternalClipboard(string text, string deviceId, string deviceName)
     {
         ValidateClipboard(text);
         var message = StoreClipboard(text, deviceName, "windows");
-        Record("receive", "클립보드 텍스트", message.Bytes, new Device(deviceId, deviceName, false), "텍스트 수신 완료", TextPreview(text));
+        Record("receive", "클립보드 텍스트", message.Bytes, new Device(deviceId, deviceName, false), "텍스트 수신 완료", TextPreview(text), text);
         try { ClipboardReceived?.Invoke(deviceName); } catch { }
     }
     object OptionsSnapshot()
@@ -870,7 +894,7 @@ public sealed class TransferServer : IAsyncDisposable
             catch (DecoderFallbackException) { return Results.BadRequest(); }
             ValidateClipboard(text);
             var message = StoreClipboard(text, d.Name, "windows");
-            Record("receive", "클립보드 텍스트", message.Bytes, d, "텍스트 수신 완료", TextPreview(text));
+            Record("receive", "클립보드 텍스트", message.Bytes, d, "텍스트 수신 완료", TextPreview(text), text);
             try { ClipboardReceived?.Invoke(d.Name); } catch { }
             return Results.Ok(new { message.Id });
         }
@@ -1005,8 +1029,8 @@ public sealed class TransferServer : IAsyncDisposable
     {
         ValidateClipboard(text);
         var device = sessions.Values.FirstOrDefault(x => x.Id == target && IsReceiving(x, DateTimeOffset.UtcNow)) ?? throw new ArgumentException("받을 기기에서 아나를 열고 연결을 확인하세요.");
-        var message = StoreClipboard(text, Environment.MachineName, target);
-        Record("send", "클립보드 텍스트", message.Bytes, device, "텍스트 전송 준비 완료", TextPreview(text));
+        var message = StoreClipboard(text, GuestOwnerName, target);
+        Record("send", "클립보드 텍스트", message.Bytes, device, "텍스트 전송 준비 완료", TextPreview(text), text);
         return message;
     }
     public ClipboardMessage[] ClipboardInbox(string target = "windows")

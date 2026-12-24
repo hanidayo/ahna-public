@@ -1446,7 +1446,7 @@ public class MainActivity extends Activity {
             }
             JSONArray old = new JSONArray(prefs.getString("transferLog", "[]")), next = new JSONArray();
             JSONObject e = new JSONObject().put("sent", sent).put("name", name).put("device", device == null ? "" : device).put("bytes", bytes).put("at", System.currentTimeMillis());
-            if (text != null) e.put("preview", textPreview(text));
+            if (text != null) e.put("preview", textPreview(text)).put("text", text); // 글자는 전체를 남겨 지난 기록에서 다시 복사
             next.put(e);
             for (int i = 0; i < old.length() && next.length() < 30; i++) next.put(old.getJSONObject(i));
             prefs.edit().putString("transferLog", next.toString()).apply();
@@ -1487,6 +1487,18 @@ public class MainActivity extends Activity {
                 texts.addView(Ui.oneLine(ui.text((sent ? "보냄" : "받음") + " · " + item.optString("device") + (detail.isEmpty() ? "" : " · " + detail), 12, ui.faint, Ui.REGULAR)));
                 texts.addView(ui.text(Ui.stamp(item.optLong("at")), 12, ui.faint, Ui.REGULAR));
                 row.addView(texts, ui.flex(1));
+                if (item.has("text")) {
+                    final String value = item.optString("text");
+                    Button copy = ui.soft("복사");
+                    copy.setPadding(dp(14), 0, dp(14), 0);
+                    copy.setContentDescription(item.optString("device") + (sent ? "에 보낸" : "에게서 받은") + " 글자 복사");
+                    copy.setOnClickListener(v -> {
+                        ClipboardManager cb = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cb != null) cb.setPrimaryClip(ClipData.newPlainText("아나", value));
+                        status("복사했습니다.");
+                    });
+                    row.addView(copy, ui.lp(-2, 36, 10, 0, 0, 0));
+                }
                 transferBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
             if (list.length() == 0) {

@@ -480,10 +480,20 @@ async function showClipboard(item) {
   $('receivedClipboard').value = '불러오는 중…'; $('copyClipboard').disabled = true; receivedClipboardText = '';
   if (!$('clipboardDialog').open) $('clipboardDialog').showModal();
   try {
-    const text = clipboardTexts.get(item.id) ?? await loadClipboardText(item.id);
-    clipboardTexts.set(item.id, text);
+    const text = await clipText(item);
     receivedClipboardText = text; $('receivedClipboard').value = text; $('copyClipboard').disabled = false;
   } catch(e) { $('receivedClipboard').value = e.message; }
+}
+/* 최근 글자(texts: 보냄·받음 기록)는 /api/history/{id}/text, 예전 받은 글자(clipboard)는 /api/download */
+async function loadHistoryText(id) {
+  const r = await fetch('/api/history/' + encodeURIComponent(id) + '/text', { credentials:'same-origin', cache:'no-store' });
+  if (!r.ok) throw new Error('목록에서 지워진 글자입니다.');
+  return await r.text();
+}
+async function clipText(item) {
+  if (clipboardTexts.has(item.id)) return clipboardTexts.get(item.id);
+  const text = item.history ? await loadHistoryText(item.id) : await loadClipboardText(item.id);
+  clipboardTexts.set(item.id, text); return text;
 }
 async function copyText(text) {
   if (!navigator.clipboard?.writeText) throw new Error();
@@ -496,27 +506,28 @@ function renderClipboard(s) {
   $('qrClipboard').hidden = !s.owner;
   updateClipboardButton();
   $('clipboardInbox').replaceChildren();
-  const ids = new Set(s.clipboard.map(c => c.id));
+  // 서버가 최근 글자(texts)를 주면 보낸 글자·지난 글자까지, 아니면 받은 글자(clipboard)만
+  const recent = Array.isArray(s.texts);
+  const list = recent ? s.texts.map(t => ({ id: t.id, history: true, sent: t.direction === 'send', sender: t.device, created: t.at, bytes: t.bytes, preview: t.preview })) : s.clipboard;
+  const ids = new Set(list.map(c => c.id));
   for (const id of [...clipboardTexts.keys()]) if (!ids.has(id)) clipboardTexts.delete(id);
-  for (const item of s.clipboard) {
+  for (const item of list) {
     const row = node('div', undefined, 'fileRow'), meta = node('div', undefined, 'fileMeta');
-    const preview = node('span', clipboardTexts.has(item.id) ? (clipboardTexts.get(item.id).replace(/\s+/g, ' ').trim() || '(빈 글자)') : '불러오는 중…', 'clipText');
-    meta.append(node('small', `${item.sender} · ${ago(item.created)} · ${size(item.bytes)}`), preview, node('small', stamp(item.created), 'clipTime'));
+    const known = clipboardTexts.has(item.id) ? clipboardTexts.get(item.id) : item.preview;
+    const preview = node('span', known != null ? (known.replace(/\s+/g, ' ').trim() || '(빈 글자)') : '불러오는 중…', 'clipText');
+    const who = item.sent ? '보냄 → ' + item.sender : item.sender;
+    meta.append(node('small', `${who} · ${ago(item.created)} · ${size(item.bytes)}`), preview, node('small', stamp(item.created), 'clipTime'));
     const view = node('button', '보기', 'quiet neutral'); view.type = 'button'; view.onclick = () => showClipboard(item);
     const copy = node('button', '복사', 'copyBtn'); copy.type = 'button';
     copy.onclick = async () => {
-      try {
-        const text = clipboardTexts.get(item.id) ?? await loadClipboardText(item.id);
-        clipboardTexts.set(item.id, text);
-        await copyText(text);
-        message('복사했습니다. 원하는 앱에 붙여넣으세요.');
-      } catch(e) { if (e.message) message(e.message); else showClipboard(item); }
+      try { await copyText(await clipText(item)); message('복사했습니다. 원하는 앱에 붙여넣으세요.'); }
+      catch(e) { if (e.message) message(e.message); else showClipboard(item); }
     };
     const actions = node('div', undefined, 'rowActions'); actions.append(view, copy);
     row.append(meta, actions); $('clipboardInbox').append(row);
-    prefetchClipboard(item.id, preview);
+    if (!item.history) prefetchClipboard(item.id, preview);
   }
-  if (!s.clipboard.length) $('clipboardInbox').append(node('div', '아직 받은 글자가 없습니다.', 'empty'));
+  if (!list.length) $('clipboardInbox').append(node('div', recent ? '아직 주고받은 글자가 없습니다.' : '아직 받은 글자가 없습니다.', 'empty'));
 }
 $('nativeClipboard').onclick = () => api('/api/admin/clipboard/open', {}).catch(e => message(e.message));
 $('pasteClipboard').onclick = async () => {

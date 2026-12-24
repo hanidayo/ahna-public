@@ -24,7 +24,7 @@ try
     server.Received+=text=>{_ = Emit(new{type="received",message=text});};
     async Task Status()=>await Emit(new{type="status",pin=server.Pin,addresses=server.Addresses,hostName=Environment.MachineName,savePath=server.Settings.SavePath,remoteStatus=server.RemoteStatus,remoteEnabled=server.Settings.RemoteEnabled,remoteUrl=server.Settings.RemoteUrl,remotePin=server.Settings.RemotePin??"",lan=server.LanSnapshot(),joined=!string.IsNullOrEmpty(server.Settings.RemoteKeyProtected),memberToken=MemberToken(),
         history=server.HistorySnapshot(),clipboardSupported=true,devices=server.Nearby().Select(x=>new{id=x.Id,name=x.Name}),
-        computerID=server.ComputerId,peers=server.Peers().Select(x=>new{id=x.Id,name=x.Name,computerID=x.ComputerId,online=x.Online}),clipboard=server.ClipboardInbox().Select(x=>new{x.Id,x.Sender,x.Bytes,x.Created}),
+        computerID=server.ComputerId,peers=server.Peers().Select(x=>new{id=x.Id,name=x.Name,computerID=x.ComputerId,online=x.Online}),clipboard=server.RecentTexts().Select(x=>new{x.Id,Sender=x.Target=="send"?"보냄 → "+x.Sender:x.Sender,x.Bytes,x.Created}),
         announcements=server.Announcements().Select(a=>new{id=a.Id,text=a.Text,created=a.Created.ToUnixTimeSeconds(),read=a.Read})});
     // 공유 메뉴(근처 기기로 보내기)가 쓰도록 연결 토큰을 Swift 앱에 알립니다(이 프로세스와 앱 사이의 파이프로만).
     string? MemberToken(){try{var key=string.IsNullOrEmpty(server.Settings.RemoteKeyProtected)?"":RemoteKey.Unprotect(server.Settings.RemoteKeyProtected);return Brand.IsMemberToken(key)?key:null;}catch{return null;}}
@@ -63,7 +63,7 @@ try
                     await Emit(new{type="clipboardSent",requestID,id=sent.Id});await Status();break;
                 case "clipboardRead":
                     var id=command.GetProperty("id").GetString()??"";
-                    var received=server.FindClipboard(id)??throw new ArgumentException("받은 글자가 만료되었거나 삭제되었습니다.");
+                    var received=server.FindRecentText(id)??server.FindClipboard(id)??throw new ArgumentException("목록에서 지워진 글자입니다.");
                     await Emit(new{type="clipboardText",requestID,id=received.Id,text=received.Text});break;
                 case "forgetSessions":
                     foreach(var forget in command.GetProperty("ids").EnumerateArray())server.ForgetSession(forget.GetString()??"");

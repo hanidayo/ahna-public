@@ -654,7 +654,7 @@ enum ComputerVault {
             let host = hostName
             Task { @MainActor [weak self] in
                 let text = try? await self?.clipboardText(clip)
-                TransferLog.shared.record(sent: false, name: "글자", device: clip.sender.isEmpty ? host : clip.sender, bytes: Int64(clip.bytes), preview: text.map(TransferLog.preview), key: "clip:" + clip.id)
+                TransferLog.shared.record(sent: false, name: "글자", device: clip.sender.isEmpty ? host : clip.sender, bytes: Int64(clip.bytes), preview: text.map(TransferLog.preview), text: text, key: "clip:" + clip.id)
             }
         }
     }
@@ -685,7 +685,7 @@ enum ComputerVault {
         let (data, response) = try await session.data(for: request)
         try verify(response, data: data)
         progress = "\(hostName)에 글자를 보냈습니다. 컴퓨터의 클립보드 창에서 ‘복사’를 누르세요."
-        TransferLog.shared.record(sent: true, name: "글자", device: hostName, bytes: Int64(text.utf8.count), preview: TransferLog.preview(text))
+        TransferLog.shared.record(sent: true, name: "글자", device: hostName, bytes: Int64(text.utf8.count), text: text)
     }
     func clipboardText(_ item: InboxClipboard) async throws -> String {
         guard state?.clipboard?.contains(where: { $0.id == item.id }) == true else { throw AhnaError.message("받은 글자를 다시 확인하세요.") }

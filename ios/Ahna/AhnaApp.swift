@@ -276,6 +276,7 @@ struct SendReceiveScreen: View {
     @State private var clipNotice = ""
     @State private var fileNotice = ""
     @State private var clipPreview: [String: String] = [:]
+    @State private var copiedLog: String?
     // 보낼 파일 목록
     @State private var pending: [PendingFile] = []
     @State private var scoped: [URL] = []
@@ -747,7 +748,7 @@ struct SendReceiveScreen: View {
                 if !t.sendsThroughHost, let c = t.connection { try await c.sendClipboard(text) }
                 else if let peer = t.livePeer ?? t.peerIDs.first {
                     host.engine?.sendText(text, target: peer)
-                    TransferLog.shared.record(sent: true, name: "글자", device: t.name, bytes: Int64(text.utf8.count), preview: TransferLog.preview(text))
+                    TransferLog.shared.record(sent: true, name: "글자", device: t.name, bytes: Int64(text.utf8.count), text: text)
                 }
                 else { throw AhnaError.message("받을 기기를 선택하세요.") }
                 // 보낸 글자는 입력칸에서 지웁니다(보내는 동안 고친 글자는 남김).
@@ -908,9 +909,21 @@ struct SendReceiveScreen: View {
                         Text(AhnaText.stamp(item.at)).font(.system(size: 12)).foregroundStyle(AhnaPalette.faint)
                     }
                     Spacer(minLength: 0)
+                    if let text = item.text {
+                        // 지난 글자 다시 복사(보낸 글자도)
+                        Button(copiedLog == item.id ? "복사됨" : "복사") {
+                            UIPasteboard.general.string = text; copiedLog = item.id
+                            Task { try? await Task.sleep(nanoseconds: 1_500_000_000); if copiedLog == item.id { copiedLog = nil } }
+                        }
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(AhnaPalette.accent)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(AhnaPalette.accentSoft))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(item.device) 글자 복사")
+                    }
                 }
                 .padding(.vertical, 8)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: item.text == nil ? .combine : .contain)
                 if index < min(log.entries.count, 20) - 1 { AhnaDivider() }
             }
         }

@@ -74,8 +74,8 @@
         <div class="panelBody stack">
           <label for="clipboardDraft" class="srOnly">보낼 글자 · 최대 64 KB</label><textarea id="clipboardDraft" rows="4" placeholder="보낼 글자를 입력하거나 붙여넣으세요 · 최대 64 KB"></textarea>
           <div class="clipButtons"><button id="qrClipboard" type="button" class="btn wide" hidden title="아나가 없는 기기도 QR을 찍어 이 글자를 받을 수 있습니다">QR로 보내기</button><button id="sendClipboard" type="button" class="btn primary wide">글자 보내기</button></div>
-          <div id="clipboardInbox" class="clipList" aria-label="받은 글자"></div>
-          <p class="fine">받은 글자는 최근 20개를 최대 24시간 보관하며, 컴퓨터의 아나를 종료하면 지워집니다.</p>
+          <div id="clipboardInbox" class="clipList" aria-label="최근 글자"></div>
+          <p class="fine">보내고 받은 글자 최근 30개가 남아 언제든 다시 복사할 수 있어요 · 전송 기록을 초기화하면 함께 지워집니다.</p>
         </div>
       </section>
     </div>
@@ -213,8 +213,8 @@
   <div class="actions end"><button id="lanClose" type="button" class="btn">닫기</button></div>
 </dialog>
 <dialog id="noticeDialog"><h2>공지</h2><div id="noticeList" class="noticeList"></div><div class="actions end"><button id="closeNotice" type="button" class="btn">닫기</button></div></dialog>
-<dialog id="clipboardDialog"><h2>받은 글자</h2><textarea id="receivedClipboard" rows="9" readonly aria-label="받은 글자"></textarea><div class="actions end"><button id="copyClipboard" type="button" class="btn primary">복사</button><button id="closeClipboard" type="button" class="btn">닫기</button></div></dialog>
+<dialog id="clipboardDialog"><h2>글자</h2><textarea id="receivedClipboard" rows="9" readonly aria-label="글자"></textarea><div class="actions end"><button id="copyClipboard" type="button" class="btn primary">복사</button><button id="closeClipboard" type="button" class="btn">닫기</button></div></dialog>
 <div id="dropOverlay" class="dropOverlay" aria-hidden="true" hidden><div class="dropOverlayCard"><span class="dropIcon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span><strong id="dropOverlayText">놓으면 보냅니다</strong><small id="dropOverlayHint">파일당 최대 4 GiB · 폴더는 ‘보낼 파일이나 폴더를 선택하세요’로 고르세요</small></div></div>
 <div id="message" role="status" aria-live="polite" hidden></div>
-<footer class="foot"><span id="footVersion">아나 2.4</span> · 내 서버를 통해 어디서나 · 파일은 어디에도 저장되지 않습니다</footer>
+<footer class="foot"><span id="footVersion">아나 2.5</span> · 내 서버를 통해 어디서나 · 파일은 어디에도 저장되지 않습니다</footer>
 </body></html>
