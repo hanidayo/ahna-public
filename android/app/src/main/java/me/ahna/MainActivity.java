@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) { status("시작 실패 · " + e.getMessage()); }
     }
 
-    String deviceName() { return prefs.getString("name", "나의 Android"); }
+    String deviceName() { return Protocol.deviceName(this, prefs); }
     String asset(String name) {
         try (InputStream in = getAssets().open(name)) { java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) >= 0) b.write(buf, 0, n); return b.toString("UTF-8"); }
         catch (Exception e) { return "<!doctype html><meta charset=utf-8><title>아나</title><p>아나</p>"; }
@@ -841,16 +841,17 @@ public class MainActivity extends Activity {
         EditText e = ui.field("이 기기의 이름");
         e.setSingleLine(true);
         e.setText(deviceName());
+        e.setHint(Protocol.systemName(this) + " (비우면 기기 설정의 이름)");
         e.setSelection(e.getText().length());
         AlertDialog d = ui.dialog().setTitle("이 기기의 이름").setView(ui.dialogBody(e))
                 .setPositiveButton("저장", null).setNegativeButton("취소", null).create();
         ui.show(d, false);
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = e.getText().toString().trim();
-            if (value.isEmpty() || value.length() > 40 || value.matches(".*[\\p{Cntrl}].*")) { e.setError("이름은 1~40자로 입력하세요."); return; }
-            prefs.edit().putString("name", value).apply();
-            if (server != null) server.name = value;
-            if (nearby != null) nearby.refreshName();
+            if (value.length() > 40 || value.matches(".*[\\p{Cntrl}].*")) { e.setError("이름은 40자까지 입력하세요."); return; }
+            // 비우면 기기 설정의 이름을 따라갑니다.
+            if (value.isEmpty() || value.equals(Protocol.systemName(this))) prefs.edit().remove("name").apply(); else prefs.edit().putString("name", value).apply();
+            applyName();
             d.dismiss();
             updateSettingsValues();
             showAddresses();
@@ -1563,7 +1564,15 @@ public class MainActivity extends Activity {
     // =====================================================================================
 
     @Override public void onConfigurationChanged(Configuration value) { super.onConfigurationChanged(value); buildUI(); }
-    @Override protected void onResume() { super.onResume(); if (nearby != null) nearby.setForeground(true); }
+    @Override protected void onResume() { super.onResume(); if (nearby != null) nearby.setForeground(true); if (server != null && !deviceName().equals(server.name)) applyName(); }
+    /** 이름이 바뀌면 근처 기기에 다시 알리고, 서버에 다시 연결해 새 이름을 알립니다. */
+    void applyName() {
+        String name = deviceName();
+        if (server != null) server.name = name;
+        if (nearby != null) nearby.refreshName();
+        if (relay != null) try { startRelay(); } catch (Exception ignored) {}
+        updateSettingsValues();
+    }
     @Override protected void onPause() { if (nearby != null) nearby.setForeground(false); super.onPause(); }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);

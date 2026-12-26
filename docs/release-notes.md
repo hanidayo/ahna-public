@@ -10,6 +10,9 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.7에서 달라진 것
+- **Android 기기 이름**: 앱에서 이름을 따로 정하지 않았으면 ‘나의 Android’ 대신 Android 설정의 기기 이름을 써요. 설정에서 이름을 바꾸면 아나를 다시 열 때 서버·근처 기기에 새 이름이 알려져요. 앱 옵션에서 이름을 바꿔도 바로 서버에 다시 알려요(비우면 기기 설정의 이름으로 돌아가요).
+
 ### 2.6에서 달라진 것
 - **iPhone 공유 메뉴로 보낸 것도 전송 기록에**: 사진 앱 등에서 [공유] → 아나로 보낸 파일·글자가 아나 앱의 전송 기록에 나타나요(앱을 열면 가져옴). 근처 기기로 보낸 것도 포함해요.
 
@@ -48,6 +51,7 @@
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
 
+New in 2.7: Android uses the device name from system settings (instead of "My Android") unless you set one in Ahna, and renames reach the server right away.
 New in 2.6: files and texts sent from the iPhone Share sheet now show up in the Ahna app's transfer history.
 New in 2.5: sent and received texts stay (latest 30) and can be copied again from any device, including the one that sent them.
 New in 2.4: click this device's name at the top of the Ahna window (Windows, Linux) to rename it.

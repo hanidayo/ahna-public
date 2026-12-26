@@ -109,6 +109,21 @@ public final class Protocol implements Closeable {
         try{URI u=new URI(value==null?"":value.trim());if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getHost().isEmpty()||u.getRawUserInfo()!=null||u.getRawQuery()!=null||u.getRawFragment()!=null)return null;
             String path=u.getRawPath();if(path!=null&&!path.isEmpty()&&!path.equals("/"))return null;return "https://"+u.getRawAuthority();}catch(Exception e){return null;}
     }
+    /** 기기 설정의 이름(설정 > 휴대전화/태블릿 정보 > 기기 이름). 앱에서 이름을 따로 정하지 않았을 때 씁니다. */
+    static String systemName(android.content.Context c){
+        android.content.ContentResolver r=c.getContentResolver();
+        String v=null;
+        try{v=android.provider.Settings.Global.getString(r,android.provider.Settings.Global.DEVICE_NAME);}catch(Exception ignored){}
+        if(v==null||v.trim().isEmpty())try{v=android.provider.Settings.Secure.getString(r,"bluetooth_name");}catch(Exception ignored){}
+        if(v==null||v.trim().isEmpty())v=android.os.Build.MODEL;
+        return cleanName(v,"나의 Android");
+    }
+    /** 앱에서 정한 이름, 없으면 기기 설정의 이름 */
+    static String deviceName(android.content.Context c,android.content.SharedPreferences prefs){
+        String own=prefs.getString("name",null);
+        if(own!=null&&!own.trim().isEmpty()&&!own.equals("나의 Android"))return cleanName(own,"나의 Android");
+        return systemName(c);
+    }
     static String cleanName(String value,String fallback){String v=(value==null?"":value).replaceAll("\\p{Cntrl}","").trim();if(v.length()>40)v=v.substring(0,40).trim();return v.isEmpty()?fallback:v;}
     static String peerIdentity(String value){String v=value==null?"":value.trim();return v.matches("[0-9a-fA-F]{32}")?v.toLowerCase(Locale.ROOT):"";}
     public synchronized JSONArray nearby() throws Exception {

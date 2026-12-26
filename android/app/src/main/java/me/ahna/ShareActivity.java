@@ -78,7 +78,7 @@ public class ShareActivity extends Activity {
         buildSheet();
         if (clients.isEmpty()) showNoDevices(); else showPicker();
         describe();
-        String device = prefs.getString("name", "나의 Android"), own = prefs.getString("identity", null);
+        String device = Protocol.deviceName(this, prefs), own = prefs.getString("identity", null);
         for (final Client c : clients) {
             jobs.execute(() -> {
                 boolean ok;
