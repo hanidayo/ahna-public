@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="Ahna.app"/>
-  <!-- Windows 앱 신분(windows/identity/AppxManifest.xml): 공유 창에 아나가 나오게. 등록하지 않았으면 아무 영향 없음 -->
-  <msix xmlns="urn:schemas-microsoft-com:msix.v1" publisher="CN=Ahna Open Source" packageName="AhnaOpen" applicationId="Ahna" />
+  <!-- 앱 신분(<msix>)은 공유 창 전용 AhnaShare.exe에만 붙입니다(windows/identity/share.manifest).
+       본체에 붙이면 Windows가 신분 패키지를 “복구 필요”로 볼 때 아나 자체가 실행되지 않습니다. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
 </assembly>

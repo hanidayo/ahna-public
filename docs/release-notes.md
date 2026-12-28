@@ -10,6 +10,9 @@
 | iPhone · iPad | [Ahna-iOS.ipa](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-iOS.ipa) | 서명 전 IPA · Feather · Sideloadly 등으로 설치 |
 | 리눅스 (SteamOS 등) | [Ahna-Linux-x64.tar.gz](https://github.com/{REPO}/releases/download/v{VERSION}/Ahna-Linux-x64.tar.gz) | 압축을 풀고 폴더 안에서 `sh install.sh` |
 
+### 2.8에서 달라진 것
+- **Windows “이 앱을 열 수 없습니다(복구 필요)” 오류 해결**: 공유 창 등록(앱 신분)을 본체 Ahna.exe에서 떼어 공유 창 전용 AhnaShare.exe로 옮겼어요. 등록이 고장 나도 아나는 항상 실행되고, 실행할 때 고장 난 등록을 스스로 지우고 다시 등록해요.
+
 ### 2.7에서 달라진 것
 - **Android 기기 이름**: 앱에서 이름을 따로 정하지 않았으면 ‘나의 Android’ 대신 Android 설정의 기기 이름을 써요. 설정에서 이름을 바꾸면 아나를 다시 열 때 서버·근처 기기에 새 이름이 알려져요. 앱 옵션에서 이름을 바꿔도 바로 서버에 다시 알려요(비우면 기기 설정의 이름으로 돌아가요).
 
@@ -51,6 +54,7 @@
 
 Download the file for your device above. On first launch the app asks for an **invite address** (`https://server/i/CODE`) from your server admin.
 
+New in 2.8: fixes Windows "This app can't open (repair needed)" — the Share-sheet identity now lives in a separate AhnaShare.exe and repairs itself.
 New in 2.7: Android uses the device name from system settings (instead of "My Android") unless you set one in Ahna, and renames reach the server right away.
 New in 2.6: files and texts sent from the iPhone Share sheet now show up in the Ahna app's transfer history.
 New in 2.5: sent and received texts stay (latest 30) and can be copied again from any device, including the one that sent them.

@@ -52,6 +52,12 @@ $makeappx = Join-Path $kit.FullName "x64\makeappx.exe"
 $signtool = Join-Path $kit.FullName "x64\signtool.exe"
 
 $makepri = Join-Path $kit.FullName "x64\makepri.exe"
+# 공유 창 전용 실행 파일: Ahna.exe(같은 Ahna.dll을 실행)를 복사하고 앱 신분 매니페스트를 넣습니다.
+# 본체 Ahna.exe에는 신분이 없어서, 신분 패키지가 고장 나도 아나는 그대로 실행됩니다.
+$mt = Join-Path $kit.FullName "x64\mt.exe"
+Copy-Item (Join-Path $AppDir "Ahna.exe") (Join-Path $AppDir "AhnaShare.exe") -Force
+& $mt -nologo -manifest (Join-Path $root "windows\identity\share.manifest") "-outputresource:$(Join-Path $AppDir 'AhnaShare.exe');#1" | Out-Host
+if ($LASTEXITCODE -ne 0) { Remove-Item (Join-Path $AppDir "AhnaShare.exe") -Force; Write-Host "::warning::mt.exe 실패 — 공유 창 등록을 건너뜁니다"; exit 0 }
 & $makepri createconfig /cf "$work\priconfig.xml" /dq ko-KR /pv 10.0.0 /o | Out-Host
 # 배율별 리소스 팩으로 나누지 않고 resources.pri 하나에 모두 넣기(외부 위치 패키지는 리소스 팩을 따로 설치하지 않음)
 $cfg = [xml](Get-Content "$work\priconfig.xml" -Raw)

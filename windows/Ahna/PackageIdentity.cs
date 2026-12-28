@@ -63,8 +63,14 @@ internal static class PackageIdentity
 			{
 				var v = current.Id.Version;
 				var location = current.EffectiveExternalLocation?.Path ?? "";
-				if (new Version(v.Major, v.Minor, v.Build, v.Revision) >= want
+				bool healthy = true; try { healthy = current.Status.VerifyIsOK(); } catch { }
+				if (healthy && new Version(v.Major, v.Minor, v.Build, v.Revision) >= want
 				    && string.Equals(location.TrimEnd('\\'), AppContext.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+				// 고장(복구 필요)이거나 예전 등록이면 지우고 새로 등록
+				if (!healthy || v.Major < 2 || v.Minor < 8 && v.Major == 2)
+				{
+					try { await new PackageManager().RemovePackageAsync(current.Id.FullName); Log(healthy ? "예전 등록 지움" : "고장 난 등록 지움"); } catch (Exception e) { Log("지우기 오류: " + e.Message); }
+				}
 			}
 			var options = new AddPackageOptions
 			{
