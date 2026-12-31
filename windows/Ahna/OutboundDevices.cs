@@ -1000,6 +1000,24 @@ internal sealed class OutboundDevices : TransferServer.IExternalDevices, IDispos
 		}
 	}
 
+	/// <summary>상대가 이름을 바꿨으면 저장한 이름도 바꿉니다(추가할 때 이름을 그대로 쓰던 문제).</summary>
+	private Profile RefreshName(Profile p, JsonElement root)
+	{
+		string? host = root.TryGetProperty("hostName", out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+		if (string.IsNullOrWhiteSpace(host)) return p;
+		string name = new string(host.Where((char c) => !char.IsControl(c)).Take(40).ToArray()).Trim();
+		if (name.Length == 0 || name == p.Name) return p;
+		Profile renamed = p with { Name = name };
+		lock (gate)
+		{
+			int index = profiles.FindIndex((Profile x) => x.Address == p.Address && x.ComputerId == p.ComputerId && x.Token == p.Token);
+			if (index < 0) return p;
+			profiles[index] = renamed;
+		}
+		Save();
+		return renamed;
+	}
+
 	private async Task PollAsync(Profile p)
 	{
 		string deviceId = Id(p);
@@ -1007,6 +1025,7 @@ internal sealed class OutboundDevices : TransferServer.IExternalDevices, IDispos
 		using JsonDocument state = await Json(response);
 		SetLive(p, null);
 		JsonElement root = state.RootElement;
+		p = RefreshName(p, root);
 		UpdateDirect(p, root);
 		string session = root.TryGetProperty("id", out JsonElement sessionValue) ? (sessionValue.GetString() ?? "") : "";
 		if (root.TryGetProperty("items", out JsonElement items) && items.ValueKind == JsonValueKind.Array)
